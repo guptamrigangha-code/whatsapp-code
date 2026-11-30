@@ -1,6 +1,6 @@
-node_modules/
 .env
 auth/
+node_modules/
 data/
 logs/
 *.log
