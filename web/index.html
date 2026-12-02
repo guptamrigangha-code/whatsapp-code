@@ -98,7 +98,7 @@ async function refresh() {
     Pending permissions: ${s.pendingPermissions ?? 0} · Running prompts: ${s.runningPrompts ?? 0} · Uptime: ${s.uptimeS ?? 0}s`;
   $("wa-state").innerHTML = waBadge(s.wa?.state);
   $("qr").innerHTML = s.wa?.state === "qr" && s.wa?.qr
-    ? `<pre>Scan with WhatsApp → Linked devices:\n\n${esc(s.wa.qr)}</pre>`
+    ? '<img src="/api/qr" alt="WhatsApp QR" width="320" height="320"><br><span class="muted">Scan with WhatsApp → Linked devices.</span>'
     : '<span class="muted">No QR right now.</span>';
   if (s.wa?.mock) {
     $("qr").innerHTML += '<button id="mock-login" style="margin-top:.5rem">Simulate QR scan (mock)</button>';

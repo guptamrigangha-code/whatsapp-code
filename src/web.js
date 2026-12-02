@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import QRCode from "qrcode";
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "web");
 
@@ -87,6 +88,14 @@ export class WebServer {
       });
     }
 
+    if (req.method === "GET" && url.pathname === "/api/qr") {
+      if (this.wa.state !== "qr" || !this.wa.qr) return json(404, { error: "no qr" });
+      const png = await QRCode.toBuffer(this.wa.qr, { margin: 2, width: 320 });
+      res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "no-store" });
+      res.end(png);
+      return;
+    }
+
     if (req.method === "GET" && url.pathname === "/api/sessions") {
       const sessions = await this.oc.listSessions(25);
       const items = (Array.isArray(sessions) ? sessions : sessions?.data ?? []).map((s) => ({
@@ -153,6 +162,11 @@ export class WebServer {
       }
       if (url.pathname === "/api/mock-login" && this.wa.login) {
         await this.wa.login();
+        return json(200, { ok: true });
+      }
+      if (url.pathname === "/api/test-send") {
+        await this.wa.sendMessage(this.ownerJid, "Bridge test: this message was sent from the web UI.");
+        this.state.appendLog?.({ dir: "out", chat: this.ownerJid, text: "Bridge test: this message was sent from the web UI." });
         return json(200, { ok: true });
       }
     }

@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import makeWASocket, {
   useMultiFileAuthState,
   fetchLatestBaileysVersion,
@@ -26,14 +27,17 @@ export class BaileysWhatsApp extends EventEmitter {
     super();
     this.authDir = authDir;
     this.log = log ?? console;
-    // Baileys wants a pino-style logger; keep it quiet, we log ourselves.
-    this.baileysLogger = logger ?? { level: "silent", child: () => this.baileysLogger };
+    // Baileys wants a pino-style logger with warn/error/etc; keep it quiet, we log ourselves.
+    const noop = () => {};
+    const silent = { level: "silent", child: () => silent, trace: noop, debug: noop, info: noop, warn: noop, error: noop, fatal: noop };
+    this.baileysLogger = logger ?? silent;
     this.sock = null;
     this.state = "disconnected";
     this.qr = null;
     this.reconnectAttempts = 0;
     this.stopped = false;
     this.reconnectTimer = null;
+    this.lidCache = new Map();
   }
 
   async start() {
@@ -85,7 +89,8 @@ export class BaileysWhatsApp extends EventEmitter {
       const code = lastDisconnect?.error?.output?.statusCode;
       const loggedOut = code === DisconnectReason.loggedOut;
       this.log.warn?.(
-        `whatsapp connection closed (reason=${code ?? "?"}${loggedOut ? ", logged out" : ""})`,
+        `whatsapp connection closed (reason=${code ?? "?"}${loggedOut ? ", logged out" : ""})` +
+          ` detail=${lastDisconnect?.error?.message ?? "none"} data=${JSON.stringify(lastDisconnect?.error?.data ?? null)}`,
       );
       if (this.stopped) return;
       if (loggedOut) {
@@ -119,8 +124,28 @@ export class BaileysWhatsApp extends EventEmitter {
     for (const m of messages) this.handleMessage(m);
   }
 
+  /**
+   * WhatsApp can address chats by LID instead of phone number. The owner filter
+   * compares phone digits, so resolve LIDs to phone JIDs using Baileys' stored
+   * reverse mappings (auth/lid-mapping-<lid>_reverse.json holds the phone).
+   */
+  resolveLid(jid) {
+    if (!jid || !String(jid).endsWith("@lid")) return jid;
+    const lid = String(jid).split("@")[0].split(":")[0].replace(/\D/g, "");
+    if (this.lidCache.has(lid)) return this.lidCache.get(lid);
+    let resolved = jid;
+    try {
+      const phone = JSON.parse(readFileSync(resolve(this.authDir, `lid-mapping-${lid}_reverse.json`), "utf8"));
+      if (phone) resolved = `${phone}@s.whatsapp.net`;
+    } catch {
+      // no mapping yet — keep the LID form
+    }
+    this.lidCache.set(lid, resolved);
+    return resolved;
+  }
+
   handleMessage(m) {
-    const jid = m.key?.remoteJid;
+    const jid = this.resolveLid(m.key?.remoteJid);
     if (!jid) return;
     // Direct chats only: drop groups, broadcasts and status.
     if (jid.endsWith("@g.us") || jid.endsWith("@broadcast") || jid === "status@broadcast") {
@@ -128,7 +153,7 @@ export class BaileysWhatsApp extends EventEmitter {
     }
     const text = extractText(m);
     if (!text) return;
-    const sender = jidNormalizedUser(m.key.participant || jid);
+    const sender = this.resolveLid(jidNormalizedUser(m.key.participant || jid));
     this.emit("message", { jid, sender, fromMe: Boolean(m.key.fromMe), text });
   }
 
