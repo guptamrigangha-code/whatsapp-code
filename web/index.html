@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WhatsApp → OpenCode bridge</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; max-width: 60rem; margin: 1rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.3rem; }
+  h2 { font-size: 1.05rem; margin-top: 1.5rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
+  .card { border: 1px solid #8884; border-radius: 8px; padding: .8rem; }
+  .muted { color: #888; font-size: .9rem; }
+  .ok { color: #2a8; font-weight: 600; }
+  .warn { color: #c80; font-weight: 600; }
+  button { cursor: pointer; }
+  pre { background: #8882; padding: .5rem; border-radius: 6px; overflow-x: auto; white-space: pre-wrap; word-break: break-word; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { text-align: left; padding: .25rem .5rem; border-bottom: 1px solid #8883; vertical-align: top; }
+  .log-in { color: #36c; }
+  .log-out { color: #2a8; }
+  select, input[type=text] { min-width: 12rem; }
+  .row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>WhatsApp → OpenCode bridge</h1>
+<p class="muted">Local only (127.0.0.1). Owner allow-list answers nobody else.</p>
+
+<div class="grid">
+  <div class="card" id="status-card">
+    <h2 style="margin-top:0">Status</h2>
+    <div id="status">loading…</div>
+  </div>
+  <div class="card" id="qr-card">
+    <h2 style="margin-top:0">WhatsApp link</h2>
+    <div id="wa-state">loading…</div>
+    <div id="qr"></div>
+  </div>
+</div>
+
+<h2>Bound session</h2>
+<div class="card">
+  <div id="binding">loading…</div>
+  <div class="row" style="margin-top:.5rem">
+    <button id="unbind">Unbind</button>
+    <button id="new-session">New session</button>
+    <input type="text" id="new-title" placeholder="optional title">
+    <button id="stop" class="warn">Stop running prompt</button>
+  </div>
+</div>
+
+<h2>Model</h2>
+<div class="card">
+  <div class="row">
+    <select id="model-select"></select>
+    <button id="set-model">Set for bound session</button>
+  </div>
+  <div id="model-note" class="muted"></div>
+</div>
+
+<h2>Sessions</h2>
+<div class="card">
+  <table id="sessions"><thead><tr><th></th><th>Title</th><th>Model</th><th>Directory</th><th></th></tr></thead><tbody></tbody></table>
+</div>
+
+<h2>Owner allow-list</h2>
+<div class="card"><div id="allowlist"></div></div>
+
+<h2>Message log <span class="muted">(last 200)</span></h2>
+<div class="card"><table id="log"><thead><tr><th>Time</th><th>Dir</th><th>Chat</th><th>Text</th></tr></thead><tbody></tbody></table></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+async function api(path, opts) {
+  const r = await fetch(path, opts && (opts.body || opts.method === "POST")
+    ? { ...opts, method: opts.method || "POST", headers: { "Content-Type": "application/json" } }
+    : opts);
+  if (!r.ok && r.status !== 404) console.warn(path, r.status);
+  return r.json().catch(() => ({}));
+}
+
+function waBadge(state) {
+  const map = { connected: ["ok", "connected"], qr: ["warn", "QR waiting for scan"], connecting: ["warn", "connecting"], disconnected: ["warn", "disconnected"] };
+  const [cls, label] = map[state] || ["warn", state];
+  return `<span class="${cls}">${label}</span>`;
+}
+
+async function refresh() {
+  const s = await api("/api/status");
+  $("status").innerHTML = `
+    WhatsApp: ${waBadge(s.wa?.state)}${s.wa?.mock ? ' <span class="muted">(mock)</span>' : ""}<br>
+    Owner: ${esc(s.ownerNumber)}<br>
+    OpenCode: ${esc(s.opencode?.url ?? "-")} <span class="muted">${esc(s.opencode?.directory ?? "")}</span><br>
+    Pending permissions: ${s.pendingPermissions ?? 0} · Running prompts: ${s.runningPrompts ?? 0} · Uptime: ${s.uptimeS ?? 0}s`;
+  $("wa-state").innerHTML = waBadge(s.wa?.state);
+  $("qr").innerHTML = s.wa?.state === "qr" && s.wa?.qr
+    ? `<pre>Scan with WhatsApp → Linked devices:\n\n${esc(s.wa.qr)}</pre>`
+    : '<span class="muted">No QR right now.</span>';
+  if (s.wa?.mock) {
+    $("qr").innerHTML += '<button id="mock-login" style="margin-top:.5rem">Simulate QR scan (mock)</button>';
+    $("mock-login").onclick = async () => { await api("/api/mock-login", { body: "{}" }); refresh(); };
+  }
+  $("binding").innerHTML = s.binding
+    ? `Session: <strong>${esc(s.binding.title ?? s.binding.sessionId)}</strong><br>
+       <span class="muted">${esc(s.binding.sessionId)}</span><br>Model: ${esc(s.binding.model ?? "-")}`
+    : '<span class="muted">No session bound. Bind one below or create a new one.</span>';
+  $("allowlist").textContent = (s.ownerAllowList || []).join(", ") || "nobody (OWNER_NUMBER missing)";
+}
+
+async function refreshSessions() {
+  const { sessions = [] } = await api("/api/sessions");
+  const body = $("sessions").tBodies[0];
+  body.innerHTML = sessions.map((x, i) =>
+    `<tr><td>${i + 1}</td><td>${esc(x.title)}</td><td>${esc(x.model ?? "-")}</td><td class="muted">${esc(x.directory ?? "-")}</td>
+     <td><button data-id="${esc(x.id)}" class="bind-btn">Bind</button></td></tr>`).join("")
+    || '<tr><td colspan="5" class="muted">No sessions.</td></tr>';
+  for (const b of body.querySelectorAll(".bind-btn")) {
+    b.onclick = async () => { await api("/api/bind", { body: JSON.stringify({ sessionId: b.dataset.id }) }); refresh(); refreshSessions(); };
+  }
+}
+
+async function refreshModels() {
+  const { models = [] } = await api("/api/models");
+  const sel = $("model-select");
+  sel.innerHTML = models.map((m) => `<option value="${esc(m.providerID)}|${esc(m.modelID)}">${esc(m.providerID)}/${esc(m.modelID)}${m.name ? " — " + esc(m.name) : ""}</option>`).join("");
+  $("model-note").textContent = `${models.length} models available.`;
+}
+
+async function refreshLog() {
+  const { log = [] } = await api("/api/log");
+  $("log").tBodies[0].innerHTML = log.slice(-200).map((e) =>
+    `<tr><td class="muted">${esc(e.t)}</td><td class="${e.dir === "in" ? "log-in" : "log-out"}">${e.dir === "in" ? "← in" : "→ out"}</td><td class="muted">${esc(e.chat)}</td><td><pre style="margin:0">${esc(e.text)}</pre></td></tr>`).join("")
+    || '<tr><td colspan="4" class="muted">Nothing yet.</td></tr>';
+}
+
+$("unbind").onclick = async () => { await api("/api/unbind", { body: "{}" }); refresh(); };
+$("new-session").onclick = async () => {
+  await api("/api/new", { body: JSON.stringify({ title: $("new-title").value || undefined }) });
+  refresh(); refreshSessions();
+};
+$("stop").onclick = async () => { await api("/api/stop", { body: "{}" }); refresh(); };
+$("set-model").onclick = async () => {
+  const [providerID, modelID] = $("model-select").value.split("|");
+  const res = await api("/api/model", { body: JSON.stringify({ providerID, modelID }) });
+  $("model-note").textContent = res.error ? "Failed: " + res.error : "Model set.";
+  refresh();
+};
+
+refresh(); refreshSessions(); refreshModels(); refreshLog();
+setInterval(refresh, 2000);
+setInterval(refreshSessions, 10000);
+setInterval(refreshLog, 2000);
+</script>
+</body>
+</html>
