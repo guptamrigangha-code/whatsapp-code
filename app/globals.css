@@ -893,3 +893,23 @@ select:focus {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+
+.msg-del {
+  border: none;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0 0.25rem;
+  font-size: 0.6875rem;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+
+.bubble:hover .msg-del,
+.msg-del:focus-visible {
+  opacity: 1;
+}
+
+.msg-del:hover {
+  color: #d33;
+}

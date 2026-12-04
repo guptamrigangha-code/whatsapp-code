@@ -19,6 +19,7 @@ type Message = {
   role: "user" | "assistant";
   content: string;
   createdAt: number;
+  authorId?: string | null;
   pending?: boolean;
   status?: "pending" | "claimed" | "answered";
 };
@@ -47,6 +48,7 @@ export default function ChatPage() {
   const [newName, setNewName] = useState("");
   const [newMode, setNewMode] = useState<"agent" | "llm">("agent");
   const [error, setError] = useState("");
+  const [me, setMe] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -90,6 +92,21 @@ export default function ChatPage() {
     loadGroups();
   }, [loadGroups]);
 
+  // who am I (for ownership checks on delete buttons)
+  useEffect(() => {
+    api("/api/me").then((res) => (res.ok ? res.json() : null)).then((d) => {
+      if (d?.user?.id) setMe(d.user.id);
+    });
+  }, []);
+
+  // drop the selection when the open group was deleted (here or elsewhere)
+  useEffect(() => {
+    if (!loaded) return;
+    if (selected && !groups.some((g) => g.id === selected)) {
+      setSelected(groups[0]?.id ?? null);
+    }
+  }, [groups, selected, loaded]);
+
   useEffect(() => {
     const bump = () => {
       lastActivityRef.current = Date.now();
@@ -118,10 +135,14 @@ export default function ChatPage() {
       const stop = await streamGroupEvents(
         selected,
         (evt) => {
-          if (evt.event === "message") {
+          if (evt.event === "message" || evt.event === "message.deleted") {
             // a live message is activity: keep the stream open
             lastActivityRef.current = Date.now();
             loadMessages(selected);
+          }
+          if (evt.event === "group.deleted") {
+            // this group is gone: refresh the list and drop the selection
+            loadGroups();
           }
         },
         () => {
@@ -280,6 +301,31 @@ export default function ChatPage() {
 
   const current = groups.find((g) => g.id === selected);
 
+  async function deleteMessage(mid: string) {
+    if (!selected || !window.confirm("Delete this message?")) return;
+    const res = await api(`/api/groups/${selected}/messages/${mid}`, { method: "DELETE" });
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      setError(data?.error ?? "could not delete message");
+      return;
+    }
+    setMessages((prev) => prev.filter((m) => m.id !== mid));
+  }
+
+  async function deleteGroup() {
+    if (!selected || !current) return;
+    if (!window.confirm(`Delete "${current.name}" and all its messages? This cannot be undone.`)) return;
+    const res = await api(`/api/groups/${selected}`, { method: "DELETE" });
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      setError(data?.error ?? "could not delete group");
+      return;
+    }
+    setSelected(null);
+    setMessages([]);
+    loadGroups();
+  }
+
   return (
     <div className="shell">
       <header className="topbar">
@@ -394,23 +440,36 @@ export default function ChatPage() {
                   {current.harnessSessionId.slice(0, 18)}…
                 </span>
               )}
+              {current && me === current.ownerId && (
+                <button className="danger" onClick={deleteGroup} aria-label={`Delete group ${current.name}`}>
+                  Delete
+                </button>
+              )}
             </div>
           </div>
           <div className="msgs" role="log" aria-label="Messages">
             {selected && messages.length === 0 && (
               <div className="empty">No messages yet.</div>
             )}
-            {messages.map((m) => (
-              <div key={m.id} className={`bubble ${m.role}${m.pending ? " pending" : ""}`}>
-                {m.content}
-                <div className="meta">
-                  {timeOf(m.createdAt)}
-                  {!m.pending && m.role === "user" && m.status && m.status !== "answered" && (
-                    <span className="queue-chip">{m.status === "claimed" ? "processing" : "queued"}</span>
-                  )}
+            {messages.map((m) => {
+              const canDelete = current && me && (m.authorId === me || current.ownerId === me) && !m.pending;
+              return (
+                <div key={m.id} className={`bubble ${m.role}${m.pending ? " pending" : ""}`}>
+                  {m.content}
+                  <div className="meta">
+                    {timeOf(m.createdAt)}
+                    {!m.pending && m.role === "user" && m.status && m.status !== "answered" && (
+                      <span className="queue-chip">{m.status === "claimed" ? "processing" : "queued"}</span>
+                    )}
+                    {canDelete && (
+                      <button className="msg-del" aria-label="Delete message" onClick={() => deleteMessage(m.id)}>
+                        ✕
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
           <form className="send-box" onSubmit={send}>
             {error && (
