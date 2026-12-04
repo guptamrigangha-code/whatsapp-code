@@ -1,67 +1,87 @@
-# WhatsApp to OpenCode bridge: brief
+# Group chat app for OpenCode/Ollama: brief
 
 Read `AGENTS.md` first. Its rules come before this brief.
 
-## Goal
+## Goal (plan changed 2026-12-04, replaces the WhatsApp bridge plan)
 
-The owner leaves the laptop on and chats with OpenCode from WhatsApp. A small Node server links to WhatsApp as a
-linked device on the owner's number (Baileys library), receives messages, forwards them to an OpenCode session,
-and sends the reply back. A small web UI on localhost shows the status and controls the bindings.
+A public Next.js group-chat app. Users sign up and log in through the web UI, get an
+API key, and use the API to create groups and chat. A small runner on the laptop
+(authenticated with an API key) pulls pending chat messages, runs them through
+`opencode serve` (agent mode) or `ollama serve` (plain LLM mode), and posts replies
+back. The old WhatsApp bridge code is deleted.
 
-## Facts about this machine (checked already)
+## Architecture
 
-- OpenCode `v2.1.4` at `~/.opencode/bin/opencode`. `opencode serve` starts the API and web server
-  (flags: `--hostname`, `--port`, `--cors`). Run `opencode serve --help` and read the API (or ask the skill
-  named `opencode`) to find how to list sessions, create a session, send a prompt and pick a model.
-- Node `v24.22.2`. Internet works. Docs folder `~/Documents/wks` exists, and this folder is inside it.
-- OpenCode config: `~/.config/opencode/opencode.jsonc`. Do not edit it.
-- Default model: the one OpenCode uses now. Let the owner change it per session.
+- Next.js (App Router, TypeScript) in the repo root. Old `src/`, `web/`, `test/`
+  bridge files are removed.
+- Auth: email + password (bcrypt). JWT access token (short lived) + refresh token
+  (rotating, httpOnly cookie). Sessions via the tokens.
+- API keys: created/listed/revoked in the web UI. Stored hashed (sha256) with a
+  visible prefix like `wbk_abc123...`. Bearer auth for programmatic API access.
+- Groups: users create groups, are members, post messages. Group-scoped message
+  history.
+- Chat model per group: `agent` (opencode) or `llm` (ollama). The runner decides
+  which backend to use based on the group's mode.
+- Database: SQLite via Drizzle ORM now; the same Drizzle schema migrates to Neon
+  Postgres later. Note: SQLite does not persist on Vercel — deployment needs the
+  Neon migration first.
+- Host plan: Vercel (owner deploys; agent never touches Vercel prod).
 
-## Inputs from the owner
+## API surface (Bearer api-key or JWT)
 
-- `OWNER_NUMBER`: digits only with country code, for example `919876543210`. Put it in `.env`.
-  If it is missing, ask the owner before you start.
-- Project folder an OpenCode session works in: default `~/Desktop/workspace/dev2-verify-2026`.
-  This is the OpenCode session's working directory only. The bridge must not write there.
+- `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout`
+- `GET/POST /api/groups`, `GET /api/groups/:id/messages`, `POST /api/groups/:id/messages`
+- `GET/POST/DELETE /api/keys` (JWT only for key management)
+- Runner endpoints (api-key auth):
+  - `GET /api/runner/claim?group=...` — long-poll or simple poll of unanswered
+    human messages in the user's groups
+  - `POST /api/runner/reply` — post the model/agent answer to a message
+- `GET /api/health`
 
-## Build
+## Web UI pages
 
-1. Node server (TypeScript or plain ESM), `package.json`, `.env.example`, `.gitignore` (ignore `.env`,
-   `auth/`, `node_modules/`, logs).
-2. WhatsApp link with Baileys. Show the QR in the web UI and in the terminal. Keep the login in `auth/`
-   so a restart reconnects without a new scan. Reconnect on drop with backoff.
-3. Owner-only filter: ignore every sender except `OWNER_NUMBER`. Also support the "Message yourself" chat.
-4. OpenCode client: call the local `opencode serve` HTTP API. Start `opencode serve` itself if it is not running,
-   on `127.0.0.1` and a free port.
-5. Binding: one WhatsApp chat is bound to one OpenCode session id. Keep the binding in `data/state.json`.
-   A plain message goes to the bound session as a prompt. Send the final answer back, split into chunks of
-   about 3500 characters. Send "typing..." while it works. Send a short note if it takes more than 60 seconds.
-6. WhatsApp commands (start with `/`):
-   - `/help`, `/status`
-   - `/sessions` (list recent sessions with a number), `/bind <number or id>`, `/new [title]`, `/unbind`
-   - `/model` (show), `/model <provider/model>` (set for the bound session), `/models` (list)
-   - `/stop` (abort the running prompt)
-   - `/dir <path>` is not needed. Keep the working directory fixed per session.
-7. Permissions: if OpenCode asks for permission, send the question to WhatsApp and wait for `yes` or `no`.
-   Never auto-approve. Time out as `no` after 10 minutes.
-8. Web UI on `127.0.0.1:<port>` (default 3777): connection status and QR, session list with bind and unbind,
-   model picker, owner allow-list view, live message log (last 200), and a "stop" button. Plain HTML and a
-   little JS is fine. No login needed because it is bound to localhost only.
-9. Keep the laptop awake while the bridge runs: `systemd-inhibit` in the start script, and document how to
-   ignore the lid switch. Do not change system settings yourself without telling the owner.
-10. `README.md`: how to start, how to scan the QR, the commands, how to stop.
+- `/` landing → redirect to `/login` or `/chat`
+- `/login`, `/register`
+- `/chat` — group list, create group, message thread, send box; polls for new messages
+- `/keys` — create/list/revoke API keys
+- Minimal clean styling, no UI framework dependency needed
 
-## Acceptance checks (run them, report results)
+## Runner
 
-1. A message from a non-owner number is dropped and never answered.
-2. `/sessions`, `/bind`, `/new`, `/model`, `/stop` work and survive a restart of the bridge.
-3. A normal message gets an answer from the bound OpenCode session.
-4. A permission request reaches WhatsApp and `no` denies it.
-5. The web UI shows the QR before login and the connected state after.
-6. `git status` is clean, all work is committed on `whatsapp-development`, and `git remote -v` prints nothing.
+- `runner/` folder: small Node script (`runner/index.js`) that uses an API key,
+  claims pending messages, and answers them:
+  - agent mode: HTTP call to local `opencode serve` (discover the API the same way
+    the old bridge did: `~/.opencode/bin/opencode serve --help`, endpoints under
+    `/api/...` with basic auth)
+  - llm mode: HTTP call to local `ollama serve` (`/api/chat` or `/api/generate`)
+- The runner only ever runs on the owner's laptop. It never writes outside its own
+  working directory.
+
+## Build steps
+
+1. Remove old bridge code. Keep `AGENTS.md`, `.gitignore`, this file.
+2. Scaffold Next.js app (TypeScript, App Router). No remote, no push.
+3. Drizzle schema: users, refresh_tokens, api_keys, groups, group_members, messages.
+4. Auth (register/login/refresh/logout, bcrypt, JWT).
+5. API keys (hash, prefix, revoke).
+6. Groups + messages API.
+7. Runner endpoints + runner script.
+8. Web UI pages.
+9. Tests for auth flow, api-key auth, groups/messages, runner claim/reply.
+10. `README.md`: setup, dev run, runner usage, deploy notes (Vercel needs Neon).
 
 ## Do not
 
 - Do not add a git remote or push anywhere.
-- Do not store the auth folder, `.env` or any token in git.
-- Do not expose any port on a non-loopback address.
+- Do not store secrets in git (`.env` stays ignored).
+- Do not print tokens or API keys in logs.
+- Work only on `whatsapp-development`.
+
+## Acceptance checks
+
+1. Register + login works; refresh token rotates; logout invalidates.
+2. API key auth works for programmatic calls; wrong key gets 401.
+3. Group create + message post via API works.
+4. Runner claims a message and its reply appears in the group.
+5. Web UI: login, chat in a group, manage keys.
+6. `npm test` green, `git status` clean, `git remote -v` empty.
