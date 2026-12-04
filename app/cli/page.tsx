@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { getAccessToken } from "../../lib/client.ts";
+import { getAccessToken, silentRefresh } from "../../lib/client.ts";
 
 /**
  * /cli: hand the CLI a short-lived access token so it can create its own API
@@ -20,32 +20,34 @@ export default function CliAuthPage() {
     const params = new URLSearchParams(window.location.search);
     const port = params.get("port");
     const state = params.get("state");
-    const token = getAccessToken();
 
     if (!port || !state || !/^\d{1,5}$/.test(port)) {
       setStatus("error");
       setMessage("Missing or invalid port/state parameters.");
       return;
     }
-    if (!token) {
-      window.location.href = `/login?next=${encodeURIComponent(window.location.href)}`;
-      return;
-    }
 
-    fetch(`http://127.0.0.1:${port}/`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ accessToken: token, state }),
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error(`callback replied ${res.status}`);
-        setStatus("done");
-        setMessage("fc is now logged in. You can close this tab and return to the terminal.");
-      })
-      .catch(() => {
-        setStatus("error");
-        setMessage("Could not reach the CLI on 127.0.0.1. Is `fc login` still running?");
+    (async () => {
+      // token lives in memory only: a fresh load silently refreshes first
+      let token = getAccessToken();
+      if (!token) token = await silentRefresh();
+      if (!token) {
+        window.location.href = `/login?next=${encodeURIComponent(window.location.href)}`;
+        return;
+      }
+
+      const res = await fetch(`http://127.0.0.1:${port}/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accessToken: token, state }),
       });
+      if (!res.ok) throw new Error(`callback replied ${res.status}`);
+      setStatus("done");
+      setMessage("fc is now logged in. You can close this tab and return to the terminal.");
+    })().catch(() => {
+      setStatus("error");
+      setMessage("Could not reach the CLI on 127.0.0.1. Is `fc login` still running?");
+    });
   }, []);
 
   return (
