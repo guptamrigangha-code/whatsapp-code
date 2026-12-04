@@ -33,7 +33,8 @@ export default function LoginPage() {
         return;
       }
       setAccessToken(data.accessToken);
-      router.push("/chat");
+      const next = new URLSearchParams(window.location.search).get("next");
+      router.push(next && next.startsWith("/") ? next : "/chat");
     } catch {
       setError("network error");
     } finally {

@@ -160,6 +160,23 @@ func (c *Client) revokeKey(accessToken, keyID string) error {
 	return nil
 }
 
+func (c *Client) me(token string) (user, error) {
+	res, err := c.do("GET", "/api/me", nil, map[string]string{
+		"Authorization": "Bearer " + token,
+	})
+	if err != nil {
+		return user{}, err
+	}
+	defer res.Body.Close()
+	var out struct {
+		User user `json:"user"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+		return user{}, err
+	}
+	return out.User, nil
+}
+
 // keyWorks probes the runner endpoint: an API key that can claim is valid.
 func (c *Client) keyWorks(apiKey string) (bool, error) {
 	res, err := c.do("GET", "/api/runner/claim", nil, map[string]string{

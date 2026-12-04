@@ -1,12 +1,9 @@
 package main
 
 import (
-	"bufio"
 	"fmt"
 	"os"
 	"strings"
-
-	"golang.org/x/term"
 )
 
 func defaultAppURL() string {
@@ -16,76 +13,52 @@ func defaultAppURL() string {
 	return "http://127.0.0.1:3000"
 }
 
-// stdin is shared across prompts so buffered input is not lost between reads.
-var stdin = bufio.NewReader(os.Stdin)
-
-// prompt reads a line from stdin; hidden=true masks input on a terminal.
-func prompt(label string, hidden bool) (string, error) {
-	fmt.Print(label + ": ")
-	if hidden && term.IsTerminal(int(os.Stdin.Fd())) {
-		b, err := term.ReadPassword(int(os.Stdin.Fd()))
-		fmt.Println()
-		return strings.TrimSpace(string(b)), err
-	}
-	line, err := stdin.ReadString('\n')
-	if err != nil && line == "" {
-		return "", err
-	}
-	return strings.TrimSpace(line), nil
-}
-
 func cmdLogin(args []string) error {
 	appURL := defaultAppURL()
-	if len(args) >= 2 && args[0] == "--app" {
-		appURL = args[1]
-		args = args[2:]
-	} else if len(args) == 1 && strings.HasPrefix(args[0], "--app=") {
-		appURL = strings.TrimPrefix(args[0], "--app=")
-	}
-	if len(args) > 0 {
-		return fmt.Errorf("usage: fc login [--app URL]")
-	}
-
-	email, err := prompt("Email", false)
-	if err != nil {
-		return err
-	}
-	password, err := prompt("Password", true)
-	if err != nil {
-		return err
-	}
-	if email == "" || password == "" {
-		return fmt.Errorf("email and password required")
+	var keyFlag string
+	for len(args) > 0 {
+		switch {
+		case args[0] == "--app" && len(args) >= 2:
+			appURL = args[1]
+			args = args[2:]
+		case strings.HasPrefix(args[0], "--app="):
+			appURL = strings.TrimPrefix(args[0], "--app=")
+			args = args[1:]
+		case args[0] == "--key" && len(args) >= 2:
+			keyFlag = args[1]
+			args = args[2:]
+		case strings.HasPrefix(args[0], "--key="):
+			keyFlag = strings.TrimPrefix(args[0], "--key=")
+			args = args[1:]
+		default:
+			return fmt.Errorf("usage: fc login [--app URL] [--key API_KEY]")
+		}
 	}
 
 	c := newClient(appURL)
-	u, accessToken, refreshToken, err := c.login(email, password)
-	if err != nil {
-		return fmt.Errorf("login failed: %w", err)
-	}
 
-	keyID, fullKey, err := c.createKey(accessToken, "fc-cli")
+	var cfg *Config
+	var err error
+	if keyFlag != "" {
+		cfg, err = loginKey(c, keyFlag)
+	} else {
+		cfg, err = loginBrowser(c)
+	}
 	if err != nil {
-		return fmt.Errorf("could not create api key: %w", err)
+		return err
 	}
+	return saveAndReport(cfg)
+}
 
-	cfg := &Config{
-		AppURL:       appURL,
-		Email:        u.Email,
-		UserID:       u.ID,
-		APIKey:       fullKey,
-		KeyID:        keyID,
-		RefreshToken: refreshToken,
-	}
+func saveAndReport(cfg *Config) error {
 	if err := saveConfig(cfg); err != nil {
 		return fmt.Errorf("could not save config: %w", err)
 	}
-
-	prefix := fullKey
+	prefix := cfg.APIKey
 	if len(prefix) > 12 {
 		prefix = prefix[:12] + "…"
 	}
-	fmt.Printf("Logged in as %s\nAPI key %s saved to config (full key shown once here: %s)\n", u.Email, prefix, fullKey)
+	fmt.Printf("Logged in as %s\nAPI key %s saved to config\n", cfg.Email, prefix)
 	return nil
 }
 
