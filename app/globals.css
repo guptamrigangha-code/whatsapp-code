@@ -657,6 +657,28 @@ select:focus {
   animation: msg-in 160ms ease-out;
 }
 
+/* user turns get a light grey block, like opencode's echoed prompt;
+   agent replies stay on the pane background */
+.msg.user {
+  background: #1d2026;
+  border: 1px solid #2a2d34;
+  border-radius: 4px;
+  padding: 0.5rem 0.75rem;
+  margin: 0 -0.25rem;
+}
+
+.msg.user .msg-body {
+  padding-left: 0;
+}
+
+.msg.assistant .msg-head {
+  padding: 0 0.75rem;
+}
+
+.msg.assistant .msg-body {
+  padding-left: calc(2ch + 0.75rem);
+}
+
 .msg-head {
   display: flex;
   align-items: baseline;
