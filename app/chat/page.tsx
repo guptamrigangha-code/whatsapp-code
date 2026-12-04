@@ -337,7 +337,8 @@ export default function ChatPage() {
   return (
     <div className="shell">
       <header className="topbar">
-        <span className="brand">Farchat</span>
+        <span className="brand">farchat</span>
+        <span className="crumb" aria-hidden="true">~/farchat</span>
         <nav className="topnav" aria-label="Primary">
           <Link href="/chat" aria-current="page">
             Chats
@@ -468,19 +469,21 @@ export default function ChatPage() {
             {messages.map((m) => {
               const canDelete = current && me && (m.authorId === me || current.ownerId === me) && !m.pending;
               return (
-                <div key={m.id} className={`bubble ${m.role}${m.pending ? " pending" : ""}`}>
-                  {m.content}
-                  <div className="meta">
-                    {timeOf(m.createdAt)}
+                <div key={m.id} className={`msg ${m.role}${m.pending ? " pending" : ""}`}>
+                  <div className="msg-head">
+                    <span className="msg-role" aria-hidden="true">{m.role === "user" ? "❯ you" : "● agent"}</span>
+                    <span className="sr-only">{m.role === "user" ? "You" : "Agent"}:</span>
                     {!m.pending && m.role === "user" && m.status && m.status !== "answered" && (
-                      <span className="queue-chip">{m.status === "claimed" ? "processing" : "queued"}</span>
+                      <span className="queue-chip">{m.status === "claimed" ? "[processing]" : "[queued]"}</span>
                     )}
+                    <span className="msg-time">{timeOf(m.createdAt)}</span>
                     {canDelete && (
                       <button className="msg-del" aria-label="Delete message" onClick={() => deleteMessage(m.id)}>
                         ✕
                       </button>
                     )}
                   </div>
+                  <div className="msg-body">{m.content}</div>
                 </div>
               );
             })}
@@ -492,6 +495,7 @@ export default function ChatPage() {
               </div>
             )}
             <div className="send-row">
+              <span className="prompt" aria-hidden="true">❯</span>
               <input
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}

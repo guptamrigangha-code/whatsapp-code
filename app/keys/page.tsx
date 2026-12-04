@@ -121,7 +121,8 @@ export default function KeysPage() {
   return (
     <div>
       <header className="topbar">
-        <span className="brand">Farchat</span>
+        <span className="brand">farchat</span>
+        <span className="crumb" aria-hidden="true">~/farchat</span>
         <nav className="topnav" aria-label="Primary">
           <Link href="/chat">Chats</Link>
           <Link href="/keys" aria-current="page">
