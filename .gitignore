@@ -1,6 +1,9 @@
 .env
-auth/
+.env*.local
 node_modules/
+.next/
 data/
 logs/
 *.log
+*.db
+.DS_Store
