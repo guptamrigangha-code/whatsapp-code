@@ -1072,3 +1072,130 @@ select:focus {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.4; }
 }
+
+/* ------------------------------------------------------------------
+   Mascot: little terminal agent on the auth screens
+   ------------------------------------------------------------------ */
+
+.mascot {
+  position: relative;
+  width: 5.5rem;
+  margin: 0 auto 0.75rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: mascot-float 3.2s ease-in-out infinite;
+}
+
+.mascot-antenna {
+  width: 1px;
+  height: 0.9rem;
+  background: #2a2d34;
+  position: relative;
+}
+
+.mascot-signal {
+  position: absolute;
+  top: -0.45rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--accent, #3fb950);
+  animation: mascot-pulse 2s ease-in-out infinite;
+}
+
+.mascot-head {
+  width: 5rem;
+  height: 4rem;
+  background: #131418;
+  border: 1px solid #2a2d34;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.55rem;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+.mascot-face {
+  display: flex;
+  justify-content: center;
+  gap: 1.1rem;
+}
+
+.mascot-eye {
+  width: 0.8rem;
+  height: 0.8rem;
+  background: #3fb950;
+  border-radius: 2px;
+  animation: mascot-blink 4.4s infinite;
+}
+
+.mascot-mouth {
+  display: flex;
+  justify-content: center;
+  gap: 0.3rem;
+}
+
+.mascot-mouth span {
+  width: 0.35rem;
+  height: 0.35rem;
+  border-radius: 50%;
+  background: #2a2d34;
+  animation: mascot-type 1.2s ease-in-out infinite;
+}
+
+.mascot-mouth span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.mascot-mouth span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+.mascot-shadow {
+  margin-top: 0.4rem;
+  width: 3.5rem;
+  height: 0.3rem;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  filter: blur(2px);
+  animation: mascot-shadow 3.2s ease-in-out infinite;
+}
+
+@keyframes mascot-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-0.3rem); }
+}
+
+@keyframes mascot-shadow {
+  0%, 100% { transform: scaleX(1); opacity: 0.45; }
+  50% { transform: scaleX(0.8); opacity: 0.3; }
+}
+
+@keyframes mascot-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+
+@keyframes mascot-pulse {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(63, 185, 80, 0.5); }
+  50% { opacity: 0.6; box-shadow: 0 0 0 4px rgba(63, 185, 80, 0); }
+}
+
+@keyframes mascot-type {
+  0%, 100% { opacity: 0.35; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-0.1rem); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot,
+  .mascot-signal,
+  .mascot-eye,
+  .mascot-mouth span,
+  .mascot-shadow {
+    animation: none;
+  }
+}

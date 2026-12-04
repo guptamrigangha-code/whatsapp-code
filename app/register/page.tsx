@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Mascot } from "../mascot.tsx";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { setAccessToken } from "../../lib/client.ts";
@@ -45,6 +46,7 @@ export default function RegisterPage() {
   return (
     <div className="auth-wrap">
       <form className="auth-card" onSubmit={submit}>
+        <Mascot />
         <div className="auth-brand">Farchat</div>
         <h1>Create account</h1>
         <label htmlFor="email">Email</label>
