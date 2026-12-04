@@ -243,6 +243,13 @@ export default function ChatPage() {
   }
 
   function selectGroup(id: string) {
+    if (id === selected) {
+      // re-click on the open group: refresh instead of clearing — the load
+      // effect does not re-run when `selected` does not change
+      loadMessages(id);
+      setDrawerOpen(false);
+      return;
+    }
     setSelected(id);
     setMessages([]);
     atBottomRef.current = true;
