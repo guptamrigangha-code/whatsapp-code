@@ -1289,8 +1289,21 @@ select:focus {
   overflow: hidden;
 }
 
-/* diagonal specular streak that sweeps across on hover */
-.glass::after {
+/* diagonal specular streak that sweeps across the glass on hover */
+.auth-card,
+.key-sheet,
+.sidebar,
+.thread-head,
+.send-box {
+  position: relative;
+  overflow: hidden;
+}
+
+.auth-card::after,
+.key-sheet::after,
+.sidebar::after,
+.thread-head::after,
+.send-box::after {
   content: "";
   position: absolute;
   inset: -40% auto -40% -60%;
@@ -1298,18 +1311,23 @@ select:focus {
   background: linear-gradient(
     100deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.045) 45%,
-    rgba(255, 255, 255, 0.09) 50%,
-    rgba(255, 255, 255, 0.045) 55%,
+    rgba(255, 255, 255, 0.05) 45%,
+    rgba(255, 255, 255, 0.11) 50%,
+    rgba(255, 255, 255, 0.05) 55%,
     transparent 100%
   );
   transform: skewX(-12deg);
   opacity: 0;
   transition: opacity 300ms ease-out;
   pointer-events: none;
+  z-index: 1;
 }
 
-.glass:hover::after {
+.auth-card:hover::after,
+.key-sheet:hover::after,
+.sidebar:hover::after,
+.thread-head:hover::after,
+.send-box:hover::after {
   opacity: 1;
   animation: glass-sheen 1.4s ease-out;
 }
@@ -1320,7 +1338,34 @@ select:focus {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .glass:hover::after { animation: none; opacity: 0; }
+  .auth-card:hover::after,
+  .key-sheet:hover::after,
+  .sidebar:hover::after,
+  .thread-head:hover::after,
+  .send-box:hover::after { animation: none; opacity: 0; }
+}
+
+/* bloom: light gathers around the active surfaces */
+.send-box:focus-within {
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.35),
+    0 0 24px rgba(63, 185, 80, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  border-color: rgba(63, 185, 80, 0.35);
+}
+
+.runner-badge.on {
+  box-shadow: 0 0 12px rgba(63, 185, 80, 0.25);
+}
+
+.mascot-head {
+  box-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.4),
+    0 0 32px rgba(63, 185, 80, 0.08);
+}
+
+.group-item.active {
+  box-shadow: inset 2px 0 0 var(--accent, #3fb950), 0 0 16px rgba(63, 185, 80, 0.07);
 }
 
 /* apply glass to the main surfaces */
