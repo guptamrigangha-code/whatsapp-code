@@ -1,9 +1,15 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
+	"time"
 )
 
 func defaultAppURL() string {
@@ -11,6 +17,121 @@ func defaultAppURL() string {
 		return u
 	}
 	return "http://127.0.0.1:3000"
+}
+
+func defaultOpenCodeBin() string {
+	if b := os.Getenv("OPENCODE_BIN"); b != "" {
+		return expandPath(b)
+	}
+	home, err := os.UserHomeDir()
+	if err == nil {
+		return filepath.Join(home, ".opencode/bin/opencode")
+	}
+	return "opencode"
+}
+
+func cmdRun(args []string) error {
+	pollMs := 3000
+	if v := os.Getenv("POLL_MS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 100 {
+			pollMs = n
+		}
+	}
+	for len(args) > 0 {
+		switch {
+		case args[0] == "--poll" && len(args) >= 2:
+			if n, err := strconv.Atoi(args[1]); err == nil && n > 100 {
+				pollMs = n
+			}
+			args = args[2:]
+		default:
+			return fmt.Errorf("usage: fc run [--poll MS]")
+		}
+	}
+
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	c := newClient(cfg.AppURL)
+
+	// Harness registry: group mode -> harness. opencode for now; more later.
+	harnesses := map[string]Harness{}
+	getHarness := func(mode string) (Harness, error) {
+		if h, ok := harnesses[mode]; ok {
+			return h, nil
+		}
+		switch mode {
+		case "agent":
+			h := NewOpenCode(defaultOpenCodeBin(), expandPath(os.Getenv("OPENCODE_DIR")))
+			fmt.Println("Starting opencode serve…")
+			if err := h.Start(); err != nil {
+				return nil, err
+			}
+			harnesses[mode] = h
+			fmt.Println("opencode ready")
+			return h, nil
+		default:
+			return nil, fmt.Errorf("unsupported group mode %q (this fc build supports: agent/opencode)", mode)
+		}
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	fmt.Printf("fc run: polling %s every %dms (Ctrl+C to stop)\n", cfg.AppURL, pollMs)
+	for ctx.Err() == nil {
+		claim, err := c.claim(cfg.APIKey)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "fc: claim failed:", err)
+			if !sleepCtx(ctx, pollMs) {
+				break
+			}
+			continue
+		}
+		if claim == nil {
+			if !sleepCtx(ctx, pollMs) {
+				break
+			}
+			continue
+		}
+
+		fmt.Printf("[%s] %s: %s\n", claim.Group.Name, claim.Group.Mode, truncate(claim.Message.Content, 80))
+		var answer string
+		h, herr := getHarness(claim.Group.Mode)
+		if herr != nil {
+			answer = "fc error: " + herr.Error()
+		} else {
+			text, rerr := h.Reply(ctx, claim.Message.GroupID, claim.Message.Content)
+			if rerr != nil {
+				answer = "fc error: " + rerr.Error()
+			} else if text == "" {
+				answer = "(empty reply from " + h.Name() + ")"
+			} else {
+				answer = text
+			}
+		}
+		if err := c.reply(cfg.APIKey, claim.Message.ID, answer); err != nil {
+			fmt.Fprintln(os.Stderr, "fc: reply failed:", err)
+		} else {
+			fmt.Printf("[%s] replied: %s\n", claim.Group.Name, truncate(answer, 80))
+		}
+	}
+
+	for _, h := range harnesses {
+		h.Close()
+	}
+	fmt.Println("fc run stopped")
+	return nil
+}
+
+func sleepCtx(ctx context.Context, ms int) bool {
+	select {
+	case <-time.After(time.Duration(ms) * time.Millisecond):
+		return true
+	case <-ctx.Done():
+		return false
+	}
 }
 
 func cmdLogin(args []string) error {

@@ -177,6 +177,55 @@ func (c *Client) me(token string) (user, error) {
 	return out.User, nil
 }
 
+// Claim is one pending message handed to the runner.
+type Claim struct {
+	Message struct {
+		ID        string `json:"id"`
+		GroupID   string `json:"groupId"`
+		Content   string `json:"content"`
+		CreatedAt int64  `json:"createdAt"`
+	} `json:"message"`
+	Group struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		Mode string `json:"mode"`
+	} `json:"group"`
+}
+
+// claim fetches the next pending message for this API key, or nil if none.
+func (c *Client) claim(apiKey string) (*Claim, error) {
+	res, err := c.do("GET", "/api/runner/claim", nil, map[string]string{
+		"Authorization": "Bearer " + apiKey,
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	var out Claim
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+		return nil, err
+	}
+	if out.Message.ID == "" {
+		return nil, nil
+	}
+	return &out, nil
+}
+
+// reply posts the answer for a claimed message.
+func (c *Client) reply(apiKey, messageID, content string) error {
+	res, err := c.do("POST", "/api/runner/reply", map[string]string{
+		"messageId": messageID,
+		"content":   content,
+	}, map[string]string{
+		"Authorization": "Bearer " + apiKey,
+	})
+	if err != nil {
+		return err
+	}
+	res.Body.Close()
+	return nil
+}
+
 // keyWorks probes the runner endpoint: an API key that can claim is valid.
 func (c *Client) keyWorks(apiKey string) (bool, error) {
 	res, err := c.do("GET", "/api/runner/claim", nil, map[string]string{
