@@ -322,6 +322,8 @@ select:focus {
    ------------------------------------------------------------------ */
 
 .auth-wrap {
+  position: relative;
+  z-index: 1;
   min-height: 100dvh;
   display: flex;
   align-items: center;
@@ -443,6 +445,8 @@ select:focus {
    ------------------------------------------------------------------ */
 
 .shell {
+  position: relative;
+  z-index: 1;
   height: 100dvh;
   display: flex;
   flex-direction: column;
@@ -1216,5 +1220,139 @@ select:focus {
 @media (prefers-contrast: more) {
   body {
     background-image: none;
+  }
+}
+
+/* ------------------------------------------------------------------
+   Background fx: drifting ghost terminal output
+   ------------------------------------------------------------------ */
+
+.bgfx {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  display: flex;
+  justify-content: space-between;
+  overflow: hidden;
+}
+
+.bgfx-col {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  padding: 1rem 0;
+  animation: bgfx-drift 48s linear infinite;
+  will-change: transform;
+}
+
+.bgfx-col:nth-child(1) { margin-left: 4vw; }
+.bgfx-col:nth-child(2) { margin: 18vh 8vw 0; }
+.bgfx-col:nth-child(3) { margin-right: 4vw; }
+
+.bgfx-line {
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  opacity: 0.16;
+}
+
+.bgfx-line.cmd { color: #c9ccd4; }
+.bgfx-line.ok { color: #3fb950; }
+.bgfx-line.out { color: #58a6ff; }
+.bgfx-line .bgfx-p { color: #d29922; }
+
+@keyframes bgfx-drift {
+  from { transform: translateY(0); }
+  to { transform: translateY(-50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bgfx-col { animation: none; }
+}
+
+/* ------------------------------------------------------------------
+   Glass: blurred panes with light-catching edges and reflections
+   ------------------------------------------------------------------ */
+
+.glass {
+  position: relative;
+  background: rgba(19, 20, 24, 0.55);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  /* light catching the top edge, like a bevel */
+  border-top-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  overflow: hidden;
+}
+
+/* diagonal specular streak that sweeps across on hover */
+.glass::after {
+  content: "";
+  position: absolute;
+  inset: -40% auto -40% -60%;
+  width: 40%;
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.045) 45%,
+    rgba(255, 255, 255, 0.09) 50%,
+    rgba(255, 255, 255, 0.045) 55%,
+    transparent 100%
+  );
+  transform: skewX(-12deg);
+  opacity: 0;
+  transition: opacity 300ms ease-out;
+  pointer-events: none;
+}
+
+.glass:hover::after {
+  opacity: 1;
+  animation: glass-sheen 1.4s ease-out;
+}
+
+@keyframes glass-sheen {
+  from { transform: skewX(-12deg) translateX(0); }
+  to { transform: skewX(-12deg) translateX(420%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass:hover::after { animation: none; opacity: 0; }
+}
+
+/* apply glass to the main surfaces */
+.sidebar,
+.thread-head,
+.send-box,
+.auth-card,
+.key-sheet,
+.topbar {
+  background: rgba(19, 20, 24, 0.6);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border-color: rgba(255, 255, 255, 0.07);
+}
+
+.auth-card,
+.key-sheet {
+  border-top-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 16px 48px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .sidebar,
+  .thread-head,
+  .send-box,
+  .auth-card,
+  .key-sheet,
+  .topbar {
+    background: #131418;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 }
