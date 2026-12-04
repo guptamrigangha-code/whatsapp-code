@@ -71,7 +71,14 @@ body {
   font-size: 0.875rem;
   line-height: 1.55;
   letter-spacing: 0;
-  background: var(--bg);
+  /* layered terminal background: base, faint dot grid, corner glows */
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(63, 185, 80, 0.05), transparent 70%),
+    radial-gradient(ellipse 60% 40% at 90% 110%, rgba(88, 166, 255, 0.04), transparent 70%),
+    radial-gradient(rgba(200, 205, 214, 0.045) 1px, transparent 1px);
+  background-size: auto, auto, 24px 24px;
+  background-attachment: fixed;
   color: var(--text);
   -webkit-font-smoothing: antialiased;
 }
@@ -1197,5 +1204,17 @@ select:focus {
   .mascot-mouth span,
   .mascot-shadow {
     animation: none;
+  }
+}
+
+/* auth card sits a touch above the grid */
+.auth-card {
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(63, 185, 80, 0.06);
+  backdrop-filter: blur(2px);
+}
+
+@media (prefers-contrast: more) {
+  body {
+    background-image: none;
   }
 }
