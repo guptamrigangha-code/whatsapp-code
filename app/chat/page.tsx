@@ -64,12 +64,22 @@ export default function ChatPage() {
     setLoaded(true);
   }, []);
 
+  // last user interaction (or incoming message), drives the idle detection
+  const lastActivityRef = useRef(Date.now());
+
   const loadMessages = useCallback(async (groupId: string) => {
     const res = await api(`/api/groups/${groupId}/messages`);
     if (!res.ok) return;
     const data = await res.json();
     setMessages((prev) => {
       const server: Message[] = data.messages ?? [];
+      // an incoming message is activity too: it keeps the SSE alive and
+      // wakes an idle tab back up from the slow poll
+      const lastServerId = server.at(-1)?.id;
+      const lastPrevId = [...prev].reverse().find((m) => !m.pending)?.id;
+      if (prev.length > 0 && lastServerId && lastServerId !== lastPrevId) {
+        lastActivityRef.current = Date.now();
+      }
       // keep optimistic messages the server has not confirmed yet
       const pending = prev.filter((m) => m.pending && m.groupId === groupId);
       return pending.length ? [...server, ...pending] : server;
@@ -79,9 +89,6 @@ export default function ChatPage() {
   useEffect(() => {
     loadGroups();
   }, [loadGroups]);
-
-  // last user interaction, drives the idle detection
-  const lastActivityRef = useRef(Date.now());
 
   useEffect(() => {
     const bump = () => {
@@ -111,7 +118,11 @@ export default function ChatPage() {
       const stop = await streamGroupEvents(
         selected,
         (evt) => {
-          if (evt.event === "message") loadMessages(selected);
+          if (evt.event === "message") {
+            // a live message is activity: keep the stream open
+            lastActivityRef.current = Date.now();
+            loadMessages(selected);
+          }
         },
         () => {
           // stream ended (server max-age, network, idle stop)
