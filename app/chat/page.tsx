@@ -18,9 +18,20 @@ type Message = {
   role: "user" | "assistant";
   content: string;
   createdAt: number;
+  pending?: boolean;
 };
 
 const POLL_MS = 2500;
+const BOTTOM_THRESHOLD_PX = 48;
+
+let tmpSeq = 0;
+
+function timeOf(ts: number) {
+  return new Date(ts).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 export default function ChatPage() {
   const [groups, setGroups] = useState<Group[]>([]);
@@ -31,7 +42,12 @@ export default function ChatPage() {
   const [newMode, setNewMode] = useState<"agent" | "llm">("agent");
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
-  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const threadRef = useRef<HTMLElement | null>(null);
+  // only stick to the bottom while the user is already there
+  const atBottomRef = useRef(true);
+  const menuBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const loadGroups = useCallback(async () => {
     const res = await api("/api/groups");
@@ -46,7 +62,12 @@ export default function ChatPage() {
     const res = await api(`/api/groups/${groupId}/messages`);
     if (!res.ok) return;
     const data = await res.json();
-    setMessages(data.messages ?? []);
+    setMessages((prev) => {
+      const server: Message[] = data.messages ?? [];
+      // keep optimistic messages the server has not confirmed yet
+      const pending = prev.filter((m) => m.pending && m.groupId === groupId);
+      return pending.length ? [...server, ...pending] : server;
+    });
   }, []);
 
   useEffect(() => {
@@ -61,8 +82,41 @@ export default function ChatPage() {
   }, [selected, loadMessages]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: "end" });
+    const el = threadRef.current;
+    if (!el) return;
+    if (atBottomRef.current) el.scrollTop = el.scrollHeight;
   }, [messages]);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeDrawer();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawerOpen]);
+
+  function handleThreadScroll() {
+    const el = threadRef.current;
+    if (!el) return;
+    atBottomRef.current =
+      el.scrollHeight - el.scrollTop - el.clientHeight < BOTTOM_THRESHOLD_PX;
+  }
+
+  function closeDrawer() {
+    setDrawerOpen(false);
+    menuBtnRef.current?.focus();
+  }
+
+  function selectGroup(id: string) {
+    setSelected(id);
+    setMessages([]);
+    atBottomRef.current = true;
+    setError("");
+    setDrawerOpen(false);
+    menuBtnRef.current?.focus();
+  }
 
   async function createGroup(e: React.FormEvent) {
     e.preventDefault();
@@ -74,7 +128,7 @@ export default function ChatPage() {
     if (res.ok) {
       const data = await res.json();
       setNewName("");
-      setSelected(data.group.id);
+      selectGroup(data.group.id);
       loadGroups();
     } else {
       const data = await res.json().catch(() => null);
@@ -86,63 +140,105 @@ export default function ChatPage() {
     e.preventDefault();
     if (!selected || !draft.trim()) return;
     const content = draft;
+    const groupId = selected;
     setDraft("");
-    const res = await api(`/api/groups/${selected}/messages`, {
-      method: "POST",
-      body: JSON.stringify({ content }),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => null);
-      setError(data?.error ?? "could not send message");
+    // optimistic: appears instantly, reconciled with the server response
+    const tmpId = `tmp-${Date.now()}-${++tmpSeq}`;
+    const optimistic: Message = {
+      id: tmpId,
+      groupId,
+      role: "user",
+      content,
+      createdAt: Date.now(),
+      pending: true,
+    };
+    setMessages((prev) => [...prev, optimistic]);
+    atBottomRef.current = true;
+    try {
+      const res = await api(`/api/groups/${groupId}/messages`, {
+        method: "POST",
+        body: JSON.stringify({ content }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error ?? "could not send message");
+      }
+      const data = await res.json();
+      const saved: Message = data.message;
+      setMessages((prev) => prev.map((m) => (m.id === tmpId ? saved : m)));
+      setError("");
+    } catch (err) {
+      setMessages((prev) => prev.filter((m) => m.id !== tmpId));
       setDraft(content);
-    } else {
-      loadMessages(selected);
+      setError(err instanceof Error ? err.message : "could not send message");
     }
   }
 
   const current = groups.find((g) => g.id === selected);
 
   return (
-    <div>
-      <div className="topbar">
+    <div className="shell">
+      <header className="topbar">
         <span className="brand">Group Chat</span>
+        <nav className="topnav" aria-label="Primary">
+          <Link href="/chat" aria-current="page">
+            Chats
+          </Link>
+          <Link href="/keys">API Keys</Link>
+        </nav>
         <span className="spacer" />
-        <Link href="/keys">API keys</Link>
         <button className="secondary" onClick={logout}>
           Log out
         </button>
-      </div>
+      </header>
       <div className="chat-layout">
-        <div className="sidebar">
+        <aside className="sidebar" data-open={drawerOpen} aria-label="Chats">
+          <div className="sidebar-head">
+            <h2>Chats</h2>
+            <button
+              className="icon-btn drawer-close"
+              onClick={closeDrawer}
+              aria-label="Close chats"
+            >
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M3 3l10 10M13 3L3 13"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
+          </div>
           <div className="groups">
             {loaded && groups.length === 0 && (
-              <div className="empty">No groups yet. Create one below.</div>
+              <div className="empty">No chats yet. Create one below.</div>
             )}
             {groups.map((g) => (
               <button
                 key={g.id}
                 className={`group-item${g.id === selected ? " active" : ""}`}
-                onClick={() => setSelected(g.id)}
+                onClick={() => selectGroup(g.id)}
               >
-                {g.name}
+                <span className="name">{g.name}</span>
                 <span className="mode">{g.mode}</span>
               </button>
             ))}
           </div>
           <form className="new-group" onSubmit={createGroup}>
-            <label htmlFor="group-name">New group</label>
+            <label htmlFor="group-name">New chat</label>
             <input
               id="group-name"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="name"
+              placeholder="Chat name"
               maxLength={80}
             />
             <div className="row">
               <select
                 value={newMode}
                 onChange={(e) => setNewMode(e.target.value as "agent" | "llm")}
-                aria-label="group mode"
+                aria-label="Chat mode"
               >
                 <option value="agent">agent</option>
                 <option value="llm">llm</option>
@@ -150,34 +246,76 @@ export default function ChatPage() {
               <button type="submit">Create</button>
             </div>
           </form>
-        </div>
-        <div className="thread">
-          <div className="head">{current ? `${current.name} (${current.mode})` : "Chat"}</div>
-          <div className="msgs">
-            {selected && messages.length === 0 && <div className="empty">No messages yet.</div>}
+        </aside>
+        <div
+          className="scrim"
+          data-open={drawerOpen}
+          onClick={closeDrawer}
+          aria-hidden="true"
+        />
+        <main
+          className="thread"
+          ref={threadRef}
+          onScroll={handleThreadScroll}
+        >
+          <div className="thread-head">
+            <button
+              className="icon-btn menu-btn"
+              ref={menuBtnRef}
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Open chats"
+              aria-expanded={drawerOpen}
+            >
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M2 4h12M2 8h12M2 12h12"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
+            <div className="thread-title">
+              <span className="name">
+                {current ? current.name : "Select a chat"}
+              </span>
+              {current && <span className="mode-chip">{current.mode}</span>}
+            </div>
+          </div>
+          <div className="msgs" role="log" aria-label="Messages">
+            {selected && messages.length === 0 && (
+              <div className="empty">No messages yet.</div>
+            )}
             {messages.map((m) => (
-              <div key={m.id} className={`bubble ${m.role}`}>
+              <div key={m.id} className={`bubble ${m.role}${m.pending ? " pending" : ""}`}>
                 {m.content}
-                <div className="meta">{new Date(m.createdAt).toLocaleTimeString()}</div>
+                <div className="meta">{timeOf(m.createdAt)}</div>
               </div>
             ))}
-            <div ref={bottomRef} />
           </div>
           <form className="send-box" onSubmit={send}>
-            <input
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder={current ? `Message ${current.name}…` : "Select a group"}
-              disabled={!selected}
-              maxLength={8000}
-              aria-label="message"
-            />
-            <button type="submit" disabled={!selected || !draft.trim()}>
-              Send
-            </button>
+            {error && (
+              <div className="error-box" role="alert">
+                {error}
+              </div>
+            )}
+            <div className="send-row">
+              <input
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                placeholder={
+                  current ? `Message ${current.name}…` : "Select a chat"
+                }
+                disabled={!selected}
+                maxLength={8000}
+                aria-label="Message"
+              />
+              <button type="submit" disabled={!selected || !draft.trim()}>
+                Send
+              </button>
+            </div>
           </form>
-          {error && <div className="error-box">{error}</div>}
-        </div>
+        </main>
       </div>
     </div>
   );

@@ -5,12 +5,18 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { setAccessToken } from "../../lib/client.ts";
 
+const EMAIL_RE = /^\S+@\S+\.\S+$/;
+
 export default function RegisterPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  // inline validation while typing, not only on submit
+  const emailInvalid = email.length > 0 && !EMAIL_RE.test(email);
+  const passwordShort = password.length > 0 && password.length < 8;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -39,6 +45,7 @@ export default function RegisterPage() {
   return (
     <div className="auth-wrap">
       <form className="auth-card" onSubmit={submit}>
+        <div className="auth-brand">Group Chat</div>
         <h1>Create account</h1>
         <label htmlFor="email">Email</label>
         <input
@@ -48,7 +55,14 @@ export default function RegisterPage() {
           onChange={(e) => setEmail(e.target.value)}
           autoComplete="email"
           required
+          aria-invalid={emailInvalid || undefined}
+          aria-describedby={emailInvalid ? "email-error" : undefined}
         />
+        {emailInvalid && (
+          <div className="field-error" id="email-error">
+            Enter a valid email address.
+          </div>
+        )}
         <label htmlFor="password">Password (min 8 characters)</label>
         <input
           id="password"
@@ -58,8 +72,19 @@ export default function RegisterPage() {
           autoComplete="new-password"
           minLength={8}
           required
+          aria-invalid={passwordShort || undefined}
+          aria-describedby={passwordShort ? "password-error" : undefined}
         />
-        {error && <div className="error-box">{error}</div>}
+        {passwordShort && (
+          <div className="field-error" id="password-error">
+            Use at least 8 characters.
+          </div>
+        )}
+        {error && (
+          <div className="error-box" role="alert" style={{ marginTop: "0.75rem" }}>
+            {error}
+          </div>
+        )}
         <button className="full" type="submit" disabled={busy}>
           {busy ? "Creating…" : "Register"}
         </button>
