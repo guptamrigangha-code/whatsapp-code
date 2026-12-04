@@ -1,9 +1,10 @@
-# Group chat app for OpenCode/Ollama
+# Farchat
 
-A small Next.js group-chat app. Users sign up in the web UI, create groups,
-and chat. A runner on the owner's laptop (authenticated with an API key)
-pulls pending messages and answers them with `opencode serve` (agent mode)
-or `ollama serve` (llm mode), based on each group's mode.
+Chat with your agent from far. A small Next.js group-chat app. Users sign up in
+the web UI, create groups, and chat. A runner on the owner's laptop
+(authenticated with an API key) pulls pending messages and answers them with
+`opencode serve` (agent mode) or `ollama serve` (llm mode), based on each
+group's mode.
 
 Replaces the old WhatsApp bridge. See `BRIEF.md` for the plan.
 

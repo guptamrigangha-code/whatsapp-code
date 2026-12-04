@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Group Chat",
-  description: "Group chat for OpenCode/Ollama",
+  title: "Farchat",
+  description: "Chat with your agent from far — OpenCode/Ollama",
 };
 
 export const viewport: Viewport = {

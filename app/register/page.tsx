@@ -45,7 +45,7 @@ export default function RegisterPage() {
   return (
     <div className="auth-wrap">
       <form className="auth-card" onSubmit={submit}>
-        <div className="auth-brand">Group Chat</div>
+        <div className="auth-brand">Farchat</div>
         <h1>Create account</h1>
         <label htmlFor="email">Email</label>
         <input

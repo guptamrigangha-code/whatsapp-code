@@ -179,7 +179,7 @@ export default function ChatPage() {
   return (
     <div className="shell">
       <header className="topbar">
-        <span className="brand">Group Chat</span>
+        <span className="brand">Farchat</span>
         <nav className="topnav" aria-label="Primary">
           <Link href="/chat" aria-current="page">
             Chats
