@@ -10,12 +10,12 @@ export async function DELETE(req: Request, { params }: Params) {
   const auth = await requireJwt(req);
   if (!auth) return unauthorized();
   const { id } = await params;
+  // Hard delete: revoked keys are gone for good, they never linger in the list.
   const row = getDb()
-    .update(apiKeys)
-    .set({ revokedAt: Date.now() })
+    .delete(apiKeys)
     .where(and(eq(apiKeys.id, id), eq(apiKeys.userId, auth.userId)))
     .returning()
     .get();
   if (!row) return notFound("key not found");
-  return json({ key: { id: row.id, name: row.name, prefix: row.prefix, revokedAt: row.revokedAt } });
+  return json({ key: { id: row.id, name: row.name, prefix: row.prefix } });
 }

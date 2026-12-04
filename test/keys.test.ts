@@ -64,6 +64,10 @@ test("revoked api key no longer authenticates", async () => {
   assert.equal(revoke.status, 200);
 
   assert.equal((await listGroups(get("/api/groups", apiKey))).status, 401);
+
+  // deleted keys are gone from the list entirely
+  const after = await body(await listKeys(get("/api/keys", accessToken)));
+  assert.equal(after.keys.length, 0);
 });
 
 test("api keys cannot manage api keys (JWT only)", async () => {

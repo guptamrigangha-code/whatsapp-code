@@ -154,29 +154,22 @@ export default function KeysPage() {
         </form>
         <div className="key-list">
           {keys.map((k) => (
-            <div
-              className={`key-item${k.revokedAt ? " revoked" : ""}`}
-              key={k.id}
-            >
+            <div className="key-item" key={k.id}>
               <span className="prefix">{k.prefix}…</span>
               <span className="key-name">{k.name}</span>
               <span className="grow" />
               <span className="when">
-                {k.revokedAt
-                  ? `revoked ${new Date(k.revokedAt).toLocaleDateString()}`
-                  : k.lastUsedAt
-                    ? `last used ${new Date(k.lastUsedAt).toLocaleDateString()}`
-                    : `created ${new Date(k.createdAt).toLocaleDateString()}`}
+                {k.lastUsedAt
+                  ? `last used ${new Date(k.lastUsedAt).toLocaleDateString()}`
+                  : `created ${new Date(k.createdAt).toLocaleDateString()}`}
               </span>
-              {!k.revokedAt && (
-                <button
-                  className="danger"
-                  onClick={() => revoke(k.id)}
-                  aria-label={`Revoke key ${k.name}`}
-                >
-                  Revoke
-                </button>
-              )}
+              <button
+                className="danger"
+                onClick={() => revoke(k.id)}
+                aria-label={`Revoke key ${k.name}`}
+              >
+                Revoke
+              </button>
             </div>
           ))}
         </div>
