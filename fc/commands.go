@@ -98,17 +98,26 @@ func cmdRun(args []string) error {
 
 		fmt.Printf("[%s] %s: %s\n", claim.Group.Name, claim.Group.Mode, truncate(claim.Message.Content, 80))
 		var answer string
-		h, herr := getHarness(claim.Group.Mode)
-		if herr != nil {
-			answer = "fc error: " + herr.Error()
-		} else {
-			text, rerr := h.Reply(ctx, claim.Message.GroupID, claim.Message.Content)
-			if rerr != nil {
-				answer = "fc error: " + rerr.Error()
-			} else if text == "" {
-				answer = "(empty reply from " + h.Name() + ")"
+		if strings.HasPrefix(strings.TrimSpace(claim.Message.Content), "/") {
+			h, herr := getHarness("agent") // commands always talk to opencode
+			if herr != nil {
+				answer = "fc error: " + herr.Error()
 			} else {
-				answer = text
+				answer = chatCommand(h.(*OpenCode), claim, strings.TrimSpace(claim.Message.Content))
+			}
+		} else {
+			h, herr := getHarness(claim.Group.Mode)
+			if herr != nil {
+				answer = "fc error: " + herr.Error()
+			} else {
+				text, rerr := h.Reply(ctx, claim.Message.GroupID, claim.Message.Content)
+				if rerr != nil {
+					answer = "fc error: " + rerr.Error()
+				} else if text == "" {
+					answer = "(empty reply from " + h.Name() + ")"
+				} else {
+					answer = text
+				}
 			}
 		}
 		if err := c.reply(cfg.APIKey, claim.Message.ID, answer); err != nil {

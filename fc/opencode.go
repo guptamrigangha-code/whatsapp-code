@@ -35,7 +35,8 @@ type OpenCode struct {
 	sseCancel context.CancelFunc
 
 	mu       sync.Mutex
-	sessions map[string]string // group id -> opencode session id
+	sessions map[string]string // group id -> opencode session id (bound or created)
+	bound    map[string]bool   // group id -> binding came from an explicit /bind
 	lastText map[string]string // session id -> latest assistant text
 	waiters  map[string]chan string
 
@@ -46,16 +47,19 @@ var passwordRe = regexp.MustCompile(`^server password (\S+)`)
 
 func NewOpenCode(binPath, dir string) *OpenCode {
 	sseCtx, cancel := context.WithCancel(context.Background())
-	return &OpenCode{
+	o := &OpenCode{
 		binPath:   binPath,
 		dir:       dir,
 		sseCtx:    sseCtx,
 		sseCancel: cancel,
 		sessions:  map[string]string{},
+		bound:     map[string]bool{},
 		lastText:  map[string]string{},
 		waiters:   map[string]chan string{},
 		client:    &http.Client{Timeout: 30 * time.Second},
 	}
+	o.loadBindings()
+	return o
 }
 
 func (o *OpenCode) Name() string { return "opencode" }
@@ -209,6 +213,111 @@ func (o *OpenCode) sessionFor(groupID, groupName string) (string, error) {
 	o.sessions[groupID] = id
 	o.mu.Unlock()
 	return id, nil
+}
+
+// OcSession is one opencode session in the session list.
+type OcSession struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	UpdatedAt int64  `json:"updatedAt"`
+}
+
+// ListSessions returns the most recent opencode sessions, newest first.
+func (o *OpenCode) ListSessions(limit int) ([]OcSession, error) {
+	raw, err := o.request(context.Background(), "GET", fmt.Sprintf("/api/session?limit=%d&order=desc", limit), nil)
+	if err != nil {
+		return nil, err
+	}
+	var items []OcSession
+	if err := json.Unmarshal(raw, &items); err != nil {
+		var wrapped struct {
+			Data json.RawMessage `json:"data"`
+		}
+		if werr := json.Unmarshal(raw, &wrapped); werr != nil || len(wrapped.Data) == 0 {
+			return nil, err
+		}
+		if err := json.Unmarshal(wrapped.Data, &items); err != nil {
+			return nil, err
+		}
+	}
+	return items, nil
+}
+
+// BoundSession returns the session id a group is explicitly bound to, if any.
+func (o *OpenCode) BoundSession(groupID string) (string, bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	id, ok := o.sessions[groupID]
+	if !ok || !o.bound[groupID] {
+		return "", false
+	}
+	return id, true
+}
+
+// Bind points a group at an existing opencode session and persists it.
+func (o *OpenCode) Bind(groupID, sessionID string) {
+	o.mu.Lock()
+	o.sessions[groupID] = sessionID
+	o.bound[groupID] = true
+	o.mu.Unlock()
+	o.saveBindings()
+}
+
+// Unbind forgets the explicit binding; the next prompt creates a fresh session.
+func (o *OpenCode) Unbind(groupID string) {
+	o.mu.Lock()
+	delete(o.sessions, groupID)
+	delete(o.bound, groupID)
+	o.mu.Unlock()
+	o.saveBindings()
+}
+
+func (o *OpenCode) bindingsPath() (string, error) {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, "fc", "sessions.json"), nil
+}
+
+func (o *OpenCode) loadBindings() {
+	path, err := o.bindingsPath()
+	if err != nil {
+		return
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	var stored map[string]string
+	if json.Unmarshal(data, &stored) != nil {
+		return
+	}
+	for group, session := range stored {
+		o.sessions[group] = session
+		o.bound[group] = true
+	}
+}
+
+func (o *OpenCode) saveBindings() {
+	path, err := o.bindingsPath()
+	if err != nil {
+		return
+	}
+	o.mu.Lock()
+	stored := map[string]string{}
+	for group := range o.bound {
+		if id, ok := o.sessions[group]; ok {
+			stored[group] = id
+		}
+	}
+	o.mu.Unlock()
+	data, err := json.MarshalIndent(stored, "", "  ")
+	if err != nil {
+		return
+	}
+	os.MkdirAll(filepath.Dir(path), 0o700)
+	os.WriteFile(path, data, 0o600)
 }
 
 // Reply prompts the group's opencode session and waits for the execution end.
