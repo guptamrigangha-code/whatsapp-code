@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -274,6 +275,80 @@ func (o *OpenCode) SessionID(groupID string) string {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	return o.sessions[groupID]
+}
+
+// OcModel is one model available to opencode.
+type OcModel struct {
+	ProviderID string `json:"providerID"`
+	ModelID    string `json:"modelID"`
+	Name       string `json:"name"`
+}
+
+// ListModels returns the models opencode offers for the working directory.
+func (o *OpenCode) ListModels() ([]OcModel, error) {
+	path := "/api/model"
+	if o.dir != "" {
+		path += "?directory=" + url.QueryEscape(o.dir)
+	}
+	raw, err := o.request(context.Background(), "GET", path, nil)
+	if err != nil {
+		return nil, err
+	}
+	var items []OcModel
+	if err := json.Unmarshal(raw, &items); err != nil {
+		var wrapped struct {
+			Data json.RawMessage `json:"data"`
+		}
+		if werr := json.Unmarshal(raw, &wrapped); werr != nil || len(wrapped.Data) == 0 {
+			return nil, err
+		}
+		if err := json.Unmarshal(wrapped.Data, &items); err != nil {
+			return nil, err
+		}
+	}
+	return items, nil
+}
+
+// SessionModel returns the model a session currently uses, as "provider/id".
+func (o *OpenCode) SessionModel(sessionID string) (string, error) {
+	raw, err := o.request(context.Background(), "GET", "/api/session/"+sessionID, nil)
+	if err != nil {
+		return "", err
+	}
+	var session struct {
+		Model *struct {
+			ID         string `json:"id"`
+			ProviderID string `json:"providerID"`
+		} `json:"model"`
+		Data *struct {
+			Model *struct {
+				ID         string `json:"id"`
+				ProviderID string `json:"providerID"`
+			} `json:"model"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &session); err != nil {
+		return "", err
+	}
+	m := session.Model
+	if m == nil && session.Data != nil {
+		m = session.Data.Model
+	}
+	if m == nil || m.ID == "" {
+		return "", nil
+	}
+	if m.ProviderID != "" {
+		return m.ProviderID + "/" + m.ID, nil
+	}
+	return m.ID, nil
+}
+
+// SetModel switches a session's model.
+func (o *OpenCode) SetModel(sessionID, providerID, modelID string) error {
+	_, err := o.request(context.Background(), "POST", "/api/session/"+sessionID+"/model", map[string]any{
+		"model": map[string]string{"providerID": providerID, "id": modelID},
+	})
+	return err
 }
 
 // Reply prompts the group's opencode session and waits for the execution end.
