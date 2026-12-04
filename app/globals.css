@@ -1401,3 +1401,23 @@ select:focus {
     -webkit-backdrop-filter: none;
   }
 }
+
+.linklike {
+  border: none;
+  background: none;
+  color: var(--cyan, #58a6ff);
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+  text-decoration: underline;
+}
+
+.error-text {
+  color: #f85149;
+  margin: 0.25rem 0;
+}
+
+.ok-text {
+  color: #3fb950;
+  margin: 0.25rem 0;
+}

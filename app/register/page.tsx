@@ -34,6 +34,11 @@ export default function RegisterPage() {
         setError(data?.error ?? "registration failed");
         return;
       }
+            if (data?.needsVerification) {
+        const next = new URLSearchParams(window.location.search).get("next");
+        router.push(`/verify?email=${encodeURIComponent(data.email ?? email)}${next ? `&next=${encodeURIComponent(next)}` : ""}`);
+        return;
+      }
       setAccessToken(data.accessToken);
       router.push("/chat");
     } catch {

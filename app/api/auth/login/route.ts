@@ -5,6 +5,7 @@ import { verifyPassword, issueRefreshToken, signAccessToken, refreshCookieHeader
 import { publicUser } from "../../../../lib/api.ts";
 import { badRequest, json, readJson, unauthorized } from "../../../../lib/http.ts";
 import { clientIp, rateLimit, tooManyRequests } from "../../../../lib/ratelimit.ts";
+import { isVerified, issueOtp, verificationRequired } from "../../../../lib/otp.ts";
 
 export async function POST(req: Request) {
   // brute-force protection: LOGIN_RATE_LIMIT attempts per minute per IP
@@ -21,6 +22,13 @@ export async function POST(req: Request) {
   const user = (await (await getDb()).select().from(users).where(eq(users.email, email)))[0] ?? null;
   if (!user || !(await verifyPassword(password, user.passwordHash))) {
     return unauthorized("invalid email or password");
+  }
+
+  // unverified account: send a fresh code and hold the tokens back
+  if (verificationRequired() && !(await isVerified(user.id))) {
+    const sent = await issueOtp(user.id, user.email);
+    if (!sent) return unauthorized("could not send verification email");
+    return json({ needsVerification: true, email: user.email });
   }
 
   const [accessToken, refreshToken] = await Promise.all([

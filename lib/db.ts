@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   runner_polled_at INTEGER,
+  verified_at INTEGER,
   created_at INTEGER NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique ON users (email);
@@ -118,6 +119,16 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS messages_group_created_idx ON messages (group_id, created_at);
+
+CREATE TABLE IF NOT EXISTS otp_codes (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  code_hash TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS otp_codes_user_idx ON otp_codes (user_id);
 `;
 
 const PG_DDL = `
@@ -126,6 +137,7 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   runner_polled_at BIGINT,
+  verified_at BIGINT,
   created_at BIGINT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique ON users (email);
@@ -181,6 +193,17 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS messages_group_created_idx ON messages (group_id, created_at);
+
+CREATE TABLE IF NOT EXISTS otp_codes (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  code_hash TEXT NOT NULL,
+  expires_at BIGINT NOT NULL,
+  attempts BIGINT NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS otp_codes_user_idx ON otp_codes (user_id);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS verified_at BIGINT;
 `;
 
 function initTables(sqlite: Database.Database) {
@@ -193,6 +216,9 @@ function initTables(sqlite: Database.Database) {
   const userColumns = sqlite.pragma("table_info(users)") as Array<{ name: string }>;
   if (!userColumns.some((c) => c.name === "runner_polled_at")) {
     sqlite.exec("ALTER TABLE users ADD COLUMN runner_polled_at INTEGER");
+  }
+  if (!userColumns.some((c) => c.name === "verified_at")) {
+    sqlite.exec("ALTER TABLE users ADD COLUMN verified_at INTEGER");
   }
 }
 

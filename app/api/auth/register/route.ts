@@ -5,6 +5,7 @@ import { hashPassword, issueRefreshToken, signAccessToken, refreshCookieHeader }
 import { validateCredentials, publicUser } from "../../../../lib/api.ts";
 import { badRequest, conflict, forbidden, json, readJson, unauthorized } from "../../../../lib/http.ts";
 import { clientIp, rateLimit, tooManyRequests } from "../../../../lib/ratelimit.ts";
+import { isVerified, issueOtp, verificationRequired } from "../../../../lib/otp.ts";
 
 export async function POST(req: Request) {
   // registration policy: set REGISTRATION_OPEN=false to make sign-up
@@ -28,9 +29,20 @@ export async function POST(req: Request) {
 
   const user = (await db
     .insert(users)
-    .values({ email, passwordHash: await hashPassword(password as string) })
+    .values({
+      email,
+      passwordHash: await hashPassword(password as string),
+      // without SMTP there is no code to send: verify immediately
+      verifiedAt: verificationRequired() ? null : Date.now(),
+    })
     .returning())[0] ?? null;
   if (!user) return unauthorized("registration failed");
+
+  if (verificationRequired()) {
+    const sent = await issueOtp(user.id, user.email);
+    if (!sent) return unauthorized("could not send verification email");
+    return json({ needsVerification: true, email: user.email }, { status: 201 });
+  }
 
   const [accessToken, refreshToken] = await Promise.all([
     signAccessToken(user.id),

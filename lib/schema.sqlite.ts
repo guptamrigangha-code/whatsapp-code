@@ -16,6 +16,8 @@ export const users = sqliteTable(
     passwordHash: text("password_hash").notNull(),
     // last time a runner (fc) polled this user's claim endpoint
     runnerPolledAt: integer("runner_polled_at"),
+    // set once the email address was verified via OTP (null = unverified)
+    verifiedAt: integer("verified_at"),
     createdAt: integer("created_at")
       .notNull()
       .$defaultFn(() => Date.now()),
@@ -123,4 +125,25 @@ export const messages = sqliteTable(
       .$defaultFn(() => Date.now()),
   },
   (t) => [index("messages_group_created_idx").on(t.groupId, t.createdAt)],
+);
+
+export const otpCodes = sqliteTable(
+  "otp_codes",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // sha256 hex of the 6-digit code; the raw code lives only in the email
+    codeHash: text("code_hash").notNull(),
+    expiresAt: integer("expires_at").notNull(),
+    // wrong-entry counter: after 5 attempts the code is dead
+    attempts: integer("attempts").notNull().default(0),
+    createdAt: integer("created_at")
+      .notNull()
+      .$defaultFn(() => Date.now()),
+  },
+  (t) => [index("otp_codes_user_idx").on(t.userId)],
 );

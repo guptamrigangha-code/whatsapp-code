@@ -33,6 +33,11 @@ export default function LoginPage() {
         setError(data?.error ?? "login failed");
         return;
       }
+            if (data?.needsVerification) {
+        const next = new URLSearchParams(window.location.search).get("next");
+        router.push(`/verify?email=${encodeURIComponent(data.email ?? email)}${next ? `&next=${encodeURIComponent(next)}` : ""}`);
+        return;
+      }
       setAccessToken(data.accessToken);
       const next = new URLSearchParams(window.location.search).get("next");
       router.push(next && next.startsWith("/") ? next : "/chat");

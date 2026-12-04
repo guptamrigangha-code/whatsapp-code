@@ -23,6 +23,8 @@ export const users = pgTable(
     passwordHash: text("password_hash").notNull(),
     // last time a runner (fc) polled this user's claim endpoint
     runnerPolledAt: bigint("runner_polled_at", { mode: "number" }),
+    // set once the email address was verified via OTP (null = unverified)
+    verifiedAt: bigint("verified_at", { mode: "number" }),
     createdAt: bigint("created_at", { mode: "number" })
       .notNull()
       .$defaultFn(() => Date.now()),
@@ -132,4 +134,25 @@ export const messages = pgTable(
       .$defaultFn(() => Date.now()),
   },
   (t) => [index("messages_group_created_idx").on(t.groupId, t.createdAt)],
+);
+
+export const otpCodes = pgTable(
+  "otp_codes",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // sha256 hex of the 6-digit code; the raw code lives only in the email
+    codeHash: text("code_hash").notNull(),
+    expiresAt: bigint("expires_at", { mode: "number" }).notNull(),
+    // wrong-entry counter: after 5 attempts the code is dead
+    attempts: bigint("attempts", { mode: "number" }).notNull().default(0),
+    createdAt: bigint("created_at", { mode: "number" })
+      .notNull()
+      .$defaultFn(() => Date.now()),
+  },
+  (t) => [index("otp_codes_user_idx").on(t.userId)],
 );

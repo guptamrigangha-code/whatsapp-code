@@ -16,3 +16,4 @@ export const apiKeys = (usePg ? pg.apiKeys : sqlite.apiKeys) as unknown as typeo
 export const groups = (usePg ? pg.groups : sqlite.groups) as unknown as typeof sqlite.groups;
 export const groupMembers = (usePg ? pg.groupMembers : sqlite.groupMembers) as unknown as typeof sqlite.groupMembers;
 export const messages = (usePg ? pg.messages : sqlite.messages) as unknown as typeof sqlite.messages;
+export const otpCodes = (usePg ? pg.otpCodes : sqlite.otpCodes) as unknown as typeof sqlite.otpCodes;
