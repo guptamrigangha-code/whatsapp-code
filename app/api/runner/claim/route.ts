@@ -20,6 +20,8 @@ export async function GET(req: Request) {
 
   const sqlite = getSqlite();
   const now = Date.now();
+  // Strict per-group queue: a group's next message is claimable only when no
+  // other message in that group is currently in flight (claimed, lease held).
   const row = sqlite
     .prepare(
       `SELECT m.* FROM messages m
@@ -27,11 +29,19 @@ export async function GET(req: Request) {
        WHERE gm.user_id = ?
          AND m.role = 'user'
          AND (m.status = 'pending' OR (m.status = 'claimed' AND m.lease_until IS NOT NULL AND m.lease_until < ?))
+         AND NOT EXISTS (
+           SELECT 1 FROM messages m2
+           WHERE m2.group_id = m.group_id
+             AND m2.id != m.id
+             AND m2.status = 'claimed'
+             AND m2.lease_until IS NOT NULL
+             AND m2.lease_until > ?
+         )
          ${group ? "AND m.group_id = ?" : ""}
        ORDER BY m.created_at ASC, m.id ASC
        LIMIT 1`,
     )
-    .get(...(group ? [auth.userId, now, group] : [auth.userId, now])) as
+    .get(...(group ? [auth.userId, now, now, group] : [auth.userId, now, now])) as
     | { id: string; group_id: string; role: string; content: string; created_at: number }
     | undefined;
 

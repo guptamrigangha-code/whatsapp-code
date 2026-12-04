@@ -38,9 +38,37 @@ test("claim returns the oldest pending message and marks it claimed", async () =
   assert.equal(data.group.id, group.id);
   assert.equal(data.group.mode, "agent");
 
-  // while leased, the same message is not handed out again
+  // while "first" is in flight, the next message in the same group waits
   const again = await body(await claim(get("/api/runner/claim", apiKey)));
-  assert.equal(again.message.content, "second");
+  assert.equal(again.message, null);
+});
+
+test("per-group queue: same group waits, other groups proceed", async () => {
+  const { accessToken, apiKey, group } = await setup();
+  const other = (await body(await createGroup(post("/api/groups", { name: "other", mode: "llm" }, accessToken)))).group;
+  await sendMessage(accessToken, group.id, "one");
+  await sendMessage(accessToken, group.id, "two");
+  await sendMessage(accessToken, other.id, "other one");
+
+  const first = await body(await claim(get("/api/runner/claim", apiKey)));
+  assert.equal(first.message.content, "one");
+
+  // same group is blocked while "one" is in flight
+  const blocked = await body(await claim(get(`/api/runner/claim?group=${group.id}`, apiKey)));
+  assert.equal(blocked.message, null);
+
+  // a different group still proceeds
+  const next = await body(await claim(get("/api/runner/claim", apiKey)));
+  assert.equal(next.message.content, "other one");
+
+  // both groups busy now
+  const none = await body(await claim(get("/api/runner/claim", apiKey)));
+  assert.equal(none.message, null);
+
+  // answering "one" releases that group's queue
+  assert.equal((await reply(post("/api/runner/reply", { messageId: first.message.id, content: "a" }, apiKey))).status, 201);
+  const resumed = await body(await claim(get("/api/runner/claim", apiKey)));
+  assert.equal(resumed.message.content, "two");
 });
 
 test("claim returns null when nothing is pending", async () => {

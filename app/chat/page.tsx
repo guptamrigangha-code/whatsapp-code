@@ -19,6 +19,7 @@ type Message = {
   content: string;
   createdAt: number;
   pending?: boolean;
+  status?: "pending" | "claimed" | "answered";
 };
 
 const POLL_MS = 2500;
@@ -289,7 +290,12 @@ export default function ChatPage() {
             {messages.map((m) => (
               <div key={m.id} className={`bubble ${m.role}${m.pending ? " pending" : ""}`}>
                 {m.content}
-                <div className="meta">{timeOf(m.createdAt)}</div>
+                <div className="meta">
+                  {timeOf(m.createdAt)}
+                  {!m.pending && m.role === "user" && m.status && m.status !== "answered" && (
+                    <span className="queue-chip">{m.status === "claimed" ? "processing" : "queued"}</span>
+                  )}
+                </div>
               </div>
             ))}
           </div>

@@ -11,5 +11,6 @@ export function publicMessage(m: MessageRow) {
     authorId: m.authorId,
     replyToId: m.replyToId,
     createdAt: m.createdAt,
+    status: m.role === "user" ? (m.status ?? "answered") : undefined,
   };
 }
