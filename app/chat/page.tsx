@@ -49,6 +49,7 @@ export default function ChatPage() {
   const [newMode, setNewMode] = useState<"agent" | "llm">("agent");
   const [error, setError] = useState("");
   const [me, setMe] = useState<string | null>(null);
+  const [runnerConnected, setRunnerConnected] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -62,6 +63,7 @@ export default function ChatPage() {
     if (!res.ok) return;
     const data = await res.json();
     setGroups(data.groups ?? []);
+    setRunnerConnected(Boolean(data.runnerConnected));
     setSelected((prev) => prev ?? data.groups?.[0]?.id ?? null);
     setLoaded(true);
   }, []);
@@ -90,6 +92,12 @@ export default function ChatPage() {
 
   useEffect(() => {
     loadGroups();
+  }, [loadGroups]);
+
+  // runner presence refresh (cheap, throttled server-side)
+  useEffect(() => {
+    const timer = setInterval(loadGroups, 10000);
+    return () => clearInterval(timer);
   }, [loadGroups]);
 
   // who am I (for ownership checks on delete buttons)
@@ -444,6 +452,12 @@ export default function ChatPage() {
                 <button className="danger" onClick={deleteGroup} aria-label={`Delete group ${current.name}`}>
                   Delete
                 </button>
+              )}
+              {current && (
+                <span className={`runner-badge${runnerConnected ? " on" : ""}`} title={runnerConnected ? "A runner (fc) is connected and polling for this group's messages" : "No runner connected: messages stay queued until you start 'fc run'"}>
+                  <span className="runner-dot" aria-hidden="true" />
+                  {runnerConnected ? "agent online" : "no agent"}
+                </span>
               )}
             </div>
           </div>

@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   email TEXT NOT NULL,
   password_hash TEXT NOT NULL,
+  runner_polled_at INTEGER,
   created_at INTEGER NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique ON users (email);
@@ -124,6 +125,7 @@ CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   email TEXT NOT NULL,
   password_hash TEXT NOT NULL,
+  runner_polled_at BIGINT,
   created_at BIGINT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique ON users (email);
@@ -188,11 +190,15 @@ function initTables(sqlite: Database.Database) {
   if (!columns.some((c) => c.name === "harness_session_id")) {
     sqlite.exec("ALTER TABLE groups ADD COLUMN harness_session_id TEXT");
   }
+  const userColumns = sqlite.pragma("table_info(users)") as Array<{ name: string }>;
+  if (!userColumns.some((c) => c.name === "runner_polled_at")) {
+    sqlite.exec("ALTER TABLE users ADD COLUMN runner_polled_at INTEGER");
+  }
 }
 
 function initPgSchema(pool: ReturnType<typeof postgres>): Promise<void> {
   return pool
-    .unsafe(PG_DDL)
+    .unsafe(PG_DDL + "\nALTER TABLE users ADD COLUMN IF NOT EXISTS runner_polled_at BIGINT;")
     .then(() => undefined)
     .catch((err) => {
       console.error("pg schema init failed:", err.message);

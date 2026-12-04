@@ -2,6 +2,7 @@ import { desc, eq } from "drizzle-orm";
 import { getDb } from "../../../lib/db.ts";
 import { groupMembers, groups } from "../../../lib/schema.ts";
 import { requireAuth } from "../../../lib/api.ts";
+import { runnerOnline } from "../../../lib/runner.ts";
 import { badRequest, json, readJson, unauthorized } from "../../../lib/http.ts";
 
 export async function GET(req: Request) {
@@ -13,7 +14,10 @@ export async function GET(req: Request) {
     .innerJoin(groups, eq(groups.id, groupMembers.groupId))
     .where(eq(groupMembers.userId, auth.userId))
     .orderBy(desc(groups.createdAt));
+  // runner presence is per user: your fc polls for all your groups
+  const runner = await runnerOnline(auth.userId);
   return json({
+    runnerConnected: runner,
     groups: rows.map((r: { group: { id: string; name: string; mode: string; ownerId: string; harnessSessionId: string | null; createdAt: number }; role: string }) => ({
       id: r.group.id,
       name: r.group.name,

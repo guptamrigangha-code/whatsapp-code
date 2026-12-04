@@ -14,6 +14,8 @@ export const users = sqliteTable(
       .$defaultFn(() => crypto.randomUUID()),
     email: text("email").notNull(),
     passwordHash: text("password_hash").notNull(),
+    // last time a runner (fc) polled this user's claim endpoint
+    runnerPolledAt: integer("runner_polled_at"),
     createdAt: integer("created_at")
       .notNull()
       .$defaultFn(() => Date.now()),

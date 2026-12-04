@@ -2,6 +2,7 @@ import { and, asc, eq, gt, lt, or } from "drizzle-orm";
 import { getDb } from "../../../../lib/db.ts";
 import { groups, messages, groupMembers } from "../../../../lib/schema.ts";
 import { requireAuth } from "../../../../lib/api.ts";
+import { markRunnerPoll } from "../../../../lib/runner.ts";
 import { json, unauthorized } from "../../../../lib/http.ts";
 
 /** How long a runner holds a claimed message before it can be reclaimed. */
@@ -19,6 +20,9 @@ export async function GET(req: Request) {
   const auth = await requireAuth(req);
   if (!auth) return unauthorized();
   if (auth.via !== "apikey") return unauthorized("runner endpoints require an API key");
+
+  // record runner presence (throttled) even when nothing is claimable
+  await markRunnerPoll(auth.userId);
 
   const url = new URL(req.url);
   const group = url.searchParams.get("group");

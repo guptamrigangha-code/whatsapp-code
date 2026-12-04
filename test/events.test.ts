@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { POST as register } from "../app/api/auth/register/route.ts";
-import { POST as createGroup } from "../app/api/groups/route.ts";
+import { POST as createGroup, GET as listGroups } from "../app/api/groups/route.ts";
+import { GET as claim } from "../app/api/runner/claim/route.ts";
+import { POST as createKey } from "../app/api/keys/route.ts";
 import { GET as getMessages, POST as postMessage } from "../app/api/groups/[id]/messages/route.ts";
 import { GET as events } from "../app/api/groups/[id]/events/route.ts";
 import { body, get, post, routeParams, uniqueEmail } from "./helpers.ts";
@@ -68,4 +70,23 @@ test("events stream delivers posted messages", async () => {
     await getMessages(get(`/api/groups/${group.id}/messages`, accessToken), routeParams({ id: group.id })),
   );
   assert.equal(list.messages.at(-1).content, "hello sse");
+});
+
+test("runner presence flips the groups flag", async () => {
+  const reg = await register(post("/api/auth/register", { email: uniqueEmail(), password: "password123" }));
+  const { accessToken } = await body(reg);
+  const { group } = await body(await createGroup(post("/api/groups", { name: "runner-status", mode: "agent" }, accessToken)));
+
+  const keyRes = await body(await createKey(post("/api/keys", { name: "runner-status" }, accessToken)));
+  const apiKey = keyRes.apiKey;
+
+  // before any claim: no runner
+  const before = await body(await listGroups(get("/api/groups", accessToken)));
+  assert.equal(before.runnerConnected, false);
+
+  // a claim poll marks the runner present
+  await claim(get("/api/runner/claim", apiKey));
+
+  const after = await body(await listGroups(get("/api/groups", accessToken)));
+  assert.equal(after.runnerConnected, true);
 });

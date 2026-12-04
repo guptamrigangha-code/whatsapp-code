@@ -913,3 +913,36 @@ select:focus {
 .msg-del:hover {
   color: #d33;
 }
+
+.runner-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.01em;
+  color: var(--muted);
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.12);
+}
+
+.runner-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: #999;
+}
+
+.runner-badge.on {
+  color: #2a8;
+}
+
+.runner-badge.on .runner-dot {
+  background: #2a8;
+  animation: runner-pulse 2s ease-in-out infinite;
+}
+
+@keyframes runner-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}

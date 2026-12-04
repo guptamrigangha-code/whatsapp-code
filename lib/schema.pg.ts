@@ -21,6 +21,8 @@ export const users = pgTable(
       .$defaultFn(() => crypto.randomUUID()),
     email: text("email").notNull(),
     passwordHash: text("password_hash").notNull(),
+    // last time a runner (fc) polled this user's claim endpoint
+    runnerPolledAt: bigint("runner_polled_at", { mode: "number" }),
     createdAt: bigint("created_at", { mode: "number" })
       .notNull()
       .$defaultFn(() => Date.now()),
