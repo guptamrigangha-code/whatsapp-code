@@ -103,3 +103,39 @@ test("logout invalidates the refresh token", async () => {
   );
   assert.equal(after.status, 401);
 });
+
+test("login is rate limited per IP", async () => {
+  process.env.LOGIN_RATE_LIMIT = "3";
+  try {
+    let last;
+    for (let i = 0; i < 4; i++) {
+      last = await login(post("/api/auth/login", { email: "nobody@example.com", password: "wrong" }));
+    }
+    assert.equal(last.status, 429);
+    assert.match((await body(last)).error, /too many/);
+  } finally {
+    process.env.LOGIN_RATE_LIMIT = undefined;
+  }
+});
+
+test("registration can be disabled and is rate limited", async () => {
+  process.env.REGISTRATION_OPEN = "false";
+  try {
+    const res = await register(post("/api/auth/register", { email: uniqueEmail(), password: "password123" }));
+    assert.equal(res.status, 403);
+    assert.match((await body(res)).error, /disabled/);
+  } finally {
+    process.env.REGISTRATION_OPEN = undefined;
+  }
+
+  process.env.REGISTER_RATE_LIMIT = "2";
+  try {
+    let last;
+    for (let i = 0; i < 3; i++) {
+      last = await register(post("/api/auth/register", { email: uniqueEmail(), password: "password123" }));
+    }
+    assert.equal(last.status, 429);
+  } finally {
+    process.env.REGISTER_RATE_LIMIT = undefined;
+  }
+});

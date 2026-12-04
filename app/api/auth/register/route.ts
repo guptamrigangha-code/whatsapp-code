@@ -3,9 +3,19 @@ import { getDb } from "../../../../lib/db.ts";
 import { users } from "../../../../lib/schema.ts";
 import { hashPassword, issueRefreshToken, signAccessToken, refreshCookieHeader } from "../../../../lib/auth.ts";
 import { validateCredentials, publicUser } from "../../../../lib/api.ts";
-import { badRequest, conflict, json, readJson, unauthorized } from "../../../../lib/http.ts";
+import { badRequest, conflict, forbidden, json, readJson, unauthorized } from "../../../../lib/http.ts";
+import { clientIp, rateLimit, tooManyRequests } from "../../../../lib/ratelimit.ts";
 
 export async function POST(req: Request) {
+  // registration policy: set REGISTRATION_OPEN=false to make sign-up
+  // invite-only (existing accounts and API keys keep working)
+  if (process.env.REGISTRATION_OPEN === "false") {
+    return forbidden("registration is disabled on this server");
+  }
+
+  const limit = rateLimit(`register:${clientIp(req)}`, Number(process.env.REGISTER_RATE_LIMIT ?? 5), 60 * 60 * 1000);
+  if (!limit.ok) return tooManyRequests(limit);
+
   const body = await readJson(req);
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = body.password;

@@ -4,8 +4,13 @@ import { users } from "../../../../lib/schema.ts";
 import { verifyPassword, issueRefreshToken, signAccessToken, refreshCookieHeader } from "../../../../lib/auth.ts";
 import { publicUser } from "../../../../lib/api.ts";
 import { badRequest, json, readJson, unauthorized } from "../../../../lib/http.ts";
+import { clientIp, rateLimit, tooManyRequests } from "../../../../lib/ratelimit.ts";
 
 export async function POST(req: Request) {
+  // brute-force protection: LOGIN_RATE_LIMIT attempts per minute per IP
+  const limit = rateLimit(`login:${clientIp(req)}`, Number(process.env.LOGIN_RATE_LIMIT ?? 10), 60 * 1000);
+  if (!limit.ok) return tooManyRequests(limit);
+
   const body = await readJson(req);
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = body.password;
