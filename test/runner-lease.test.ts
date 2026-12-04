@@ -6,7 +6,9 @@ import { POST as postMessage, GET as getMessages } from "../app/api/groups/[id]/
 import { POST as createKey } from "../app/api/keys/route.ts";
 import { GET as claim } from "../app/api/runner/claim/route.ts";
 import { POST as reply } from "../app/api/runner/reply/route.ts";
-import { getSqlite } from "../lib/db.ts";
+import { getDb } from "../lib/db.ts";
+import { eq } from "drizzle-orm";
+import { messages } from "../lib/schema.ts";
 import { body, createApiKey, get, post, req, routeParams, uniqueEmail } from "./helpers.ts";
 
 async function setup() {
@@ -139,7 +141,7 @@ test("expired lease makes a claimed message claimable again", async () => {
   assert.equal(none.message, null);
 
   // force the lease into the past
-  getSqlite().prepare("UPDATE messages SET lease_until = ? WHERE id = ?").run(Date.now() - 1000, message.id);
+  await (await getDb()).update(messages).set({ leaseUntil: Date.now() - 1000 }).where(eq(messages.id, message.id));
 
   const second = await body(await claim(get("/api/runner/claim", apiKey)));
   assert.equal(second.message.id, message.id);

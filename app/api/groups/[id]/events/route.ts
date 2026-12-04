@@ -21,11 +21,10 @@ export async function GET(req: Request, { params }: Params) {
   const auth = await requireAuth(req);
   if (!auth) return unauthorized();
   const { id } = await params;
-  const member = getDb()
+  const member = (await (await getDb())
     .select()
     .from(groupMembers)
-    .where(and(eq(groupMembers.userId, auth.userId), eq(groupMembers.groupId, id)))
-    .get();
+    .where(and(eq(groupMembers.userId, auth.userId), eq(groupMembers.groupId, id))))[0] ?? null;
   if (!member) return notFound("group not found");
 
   const encoder = new TextEncoder();

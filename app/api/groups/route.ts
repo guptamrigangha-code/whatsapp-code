@@ -7,15 +7,14 @@ import { badRequest, json, readJson, unauthorized } from "../../../lib/http.ts";
 export async function GET(req: Request) {
   const auth = await requireAuth(req);
   if (!auth) return unauthorized();
-  const rows = getDb()
+  const rows = await (await getDb())
     .select({ group: groups, role: groupMembers.role })
     .from(groupMembers)
     .innerJoin(groups, eq(groups.id, groupMembers.groupId))
     .where(eq(groupMembers.userId, auth.userId))
-    .orderBy(desc(groups.createdAt))
-    .all();
+    .orderBy(desc(groups.createdAt));
   return json({
-    groups: rows.map((r) => ({
+    groups: rows.map((r: { group: { id: string; name: string; mode: string; ownerId: string; harnessSessionId: string | null; createdAt: number }; role: string }) => ({
       id: r.group.id,
       name: r.group.name,
       mode: r.group.mode,
@@ -36,12 +35,11 @@ export async function POST(req: Request) {
   if (!name || name.length > 80) return badRequest("name required (1-80 characters)");
   if (mode !== "agent" && mode !== "llm") return badRequest("mode must be 'agent' or 'llm'");
 
-  const db = getDb();
-  const group = await db
+  const db = await getDb();
+  const group = (await db
     .insert(groups)
     .values({ name, mode, ownerId: auth.userId })
-    .returning()
-    .get();
+    .returning())[0] ?? null;
   if (!group) return badRequest("could not create group");
   await db
     .insert(groupMembers)

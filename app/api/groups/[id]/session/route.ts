@@ -24,20 +24,18 @@ export async function POST(req: Request, { params }: Params) {
     sessionId = body.sessionId.trim().slice(0, 200);
   }
 
-  const db = getDb();
-  const member = db
+  const db = await getDb();
+  const member = (await db
     .select()
     .from(groupMembers)
-    .where(and(eq(groupMembers.groupId, id), eq(groupMembers.userId, auth.userId)))
-    .get();
+    .where(and(eq(groupMembers.groupId, id), eq(groupMembers.userId, auth.userId))))[0] ?? null;
   if (!member) return notFound("group not found");
 
-  const group = db
+  const group = (await db
     .update(groups)
     .set({ harnessSessionId: sessionId })
     .where(eq(groups.id, id))
-    .returning()
-    .get();
+    .returning())[0] ?? null;
   if (!group) return notFound("group not found");
 
   return json({

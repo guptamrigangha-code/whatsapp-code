@@ -9,7 +9,7 @@ export async function POST(req: Request) {
   const token = parseCookies(req)[REFRESH_COOKIE];
   if (!token) return unauthorized("missing refresh token");
 
-  const userId = consumeRefreshToken(token);
+  const userId = await consumeRefreshToken(token);
   if (!userId) return unauthorized("invalid or expired refresh token");
 
   const [accessToken, refreshToken] = await Promise.all([

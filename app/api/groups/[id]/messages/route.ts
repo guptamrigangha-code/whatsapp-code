@@ -9,12 +9,11 @@ import { badRequest, json, notFound, readJson, unauthorized } from "../../../../
 type Params = { params: Promise<{ id: string }> };
 
 async function memberGroup(userId: string, groupId: string) {
-  const row = getDb()
+  const row = (await (await getDb())
     .select({ group: groups })
     .from(groupMembers)
     .innerJoin(groups, eq(groups.id, groupMembers.groupId))
-    .where(and(eq(groupMembers.userId, userId), eq(groupMembers.groupId, groupId)))
-    .get();
+    .where(and(eq(groupMembers.userId, userId), eq(groupMembers.groupId, groupId))))[0] ?? null;
   return row?.group ?? null;
 }
 
@@ -24,12 +23,11 @@ export async function GET(req: Request, { params }: Params) {
   const { id } = await params;
   const group = await memberGroup(auth.userId, id);
   if (!group) return notFound("group not found");
-  const rows = getDb()
+  const rows = await (await getDb())
     .select()
     .from(messages)
     .where(eq(messages.groupId, id))
-    .orderBy(asc(messages.createdAt))
-    .all();
+    .orderBy(asc(messages.createdAt));
   return json({ group: { id: group.id, name: group.name, mode: group.mode, harnessSessionId: group.harnessSessionId }, messages: rows.map(publicMessage) });
 }
 
@@ -43,11 +41,10 @@ export async function POST(req: Request, { params }: Params) {
   const content = typeof body.content === "string" ? body.content.trim() : "";
   if (!content || content.length > 8000) return badRequest("content required (1-8000 characters)");
 
-  const message = await getDb()
+  const message = (await (await getDb())
     .insert(messages)
     .values({ groupId: id, role: "user", content, authorId: auth.userId, status: "pending" })
-    .returning()
-    .get();
+    .returning())[0] ?? null;
   if (!message) return badRequest("could not post message");
   publish(id, "message", publicMessage(message));
   return json({ message: publicMessage(message) }, { status: 201 });

@@ -10,14 +10,13 @@ import { badRequest, json, readJson, unauthorized } from "../../../lib/http.ts";
 export async function GET(req: Request) {
   const auth = await requireJwt(req);
   if (!auth) return unauthorized();
-  const rows = getDb()
+  const rows = await (await getDb())
     .select()
     .from(apiKeys)
     .where(eq(apiKeys.userId, auth.userId))
-    .orderBy(desc(apiKeys.createdAt))
-    .all();
+    .orderBy(desc(apiKeys.createdAt));
   return json({
-    keys: rows.map((k) => ({
+    keys: rows.map((k: { id: string; name: string; prefix: string; lastUsedAt: number | null; createdAt: number; revokedAt: number | null }) => ({
       id: k.id,
       name: k.name,
       prefix: k.prefix,
@@ -38,7 +37,7 @@ export async function POST(req: Request) {
       : "default";
 
   const key = generateApiKey();
-  const row = await getDb()
+  const row = (await (await getDb())
     .insert(apiKeys)
     .values({
       userId: auth.userId,
@@ -46,8 +45,7 @@ export async function POST(req: Request) {
       prefix: apiKeyPrefix(key),
       keyHash: sha256(key),
     })
-    .returning()
-    .get();
+    .returning())[0] ?? null;
   if (!row) return badRequest("could not create key");
 
   // Full key is returned exactly once; only the hash is stored.

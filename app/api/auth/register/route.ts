@@ -22,15 +22,14 @@ export async function POST(req: Request) {
   const invalid = validateCredentials(email, password);
   if (invalid) return badRequest(invalid);
 
-  const db = getDb();
-  const existing = db.select().from(users).where(eq(users.email, email)).get();
+  const db = await getDb();
+  const existing = (await db.select().from(users).where(eq(users.email, email)))[0] ?? null;
   if (existing) return conflict("email already registered");
 
-  const user = await db
+  const user = (await db
     .insert(users)
     .values({ email, passwordHash: await hashPassword(password as string) })
-    .returning()
-    .get();
+    .returning())[0] ?? null;
   if (!user) return unauthorized("registration failed");
 
   const [accessToken, refreshToken] = await Promise.all([

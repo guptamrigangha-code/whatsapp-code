@@ -18,7 +18,7 @@ export async function POST(req: Request) {
     return badRequest("email and password required");
   }
 
-  const user = getDb().select().from(users).where(eq(users.email, email)).get();
+  const user = (await (await getDb()).select().from(users).where(eq(users.email, email)))[0] ?? null;
   if (!user || !(await verifyPassword(password, user.passwordHash))) {
     return unauthorized("invalid email or password");
   }

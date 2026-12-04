@@ -65,36 +65,34 @@ export async function verifyAccessToken(token: string): Promise<string | null> {
  */
 export async function issueRefreshToken(userId: string): Promise<string> {
   const token = randomBytes(32).toString("base64url");
-  const db = getDb();
+  const db = await getDb();
   await db.insert(refreshTokens).values({
     userId,
     tokenHash: sha256(token),
     expiresAt: Date.now() + REFRESH_TOKEN_TTL_SECONDS * 1000,
   });
   // opportunistic cleanup of expired tokens
-  db.delete(refreshTokens).where(lt(refreshTokens.expiresAt, Date.now())).run();
+  await db.delete(refreshTokens).where(lt(refreshTokens.expiresAt, Date.now()));
   return token;
 }
 
 /** Look up a refresh token; returns the userId if valid and unexpired. */
-export function consumeRefreshToken(token: string): string | null {
-  const db = getDb();
-  const row = db
+export async function consumeRefreshToken(token: string): Promise<string | null> {
+  const db = await getDb();
+  const row = (await db
     .select()
     .from(refreshTokens)
-    .where(eq(refreshTokens.tokenHash, sha256(token)))
-    .get();
+    .where(eq(refreshTokens.tokenHash, sha256(token))))[0] ?? null;
   if (!row) return null;
-  db.delete(refreshTokens).where(eq(refreshTokens.id, row.id)).run();
+  await db.delete(refreshTokens).where(eq(refreshTokens.id, row.id));
   if (row.expiresAt < Date.now()) return null;
   return row.userId;
 }
 
-export function revokeRefreshToken(token: string): void {
-  getDb()
+export async function revokeRefreshToken(token: string): Promise<void> {
+  await (await getDb())
     .delete(refreshTokens)
-    .where(eq(refreshTokens.tokenHash, sha256(token)))
-    .run();
+    .where(eq(refreshTokens.tokenHash, sha256(token)));
 }
 
 export function refreshCookieHeader(token: string): string {

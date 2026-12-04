@@ -1,4 +1,6 @@
-import { getSqlite } from "../../../../lib/db.ts";
+import { and, eq } from "drizzle-orm";
+import { getDb } from "../../../../lib/db.ts";
+import { groupMembers, messages } from "../../../../lib/schema.ts";
 import { requireAuth } from "../../../../lib/api.ts";
 import { publish } from "../../../../lib/events.ts";
 import { badRequest, conflict, json, notFound, readJson, unauthorized } from "../../../../lib/http.ts";
@@ -18,49 +20,46 @@ export async function POST(req: Request) {
   if (!messageId) return badRequest("messageId required");
   if (!content || content.length > 16000) return badRequest("content required (1-16000 characters)");
 
-  const sqlite = getSqlite();
-  const row = sqlite
-    .prepare(
-      `SELECT m.* FROM messages m
-       JOIN group_members gm ON gm.group_id = m.group_id
-       WHERE m.id = ? AND gm.user_id = ?`,
-    )
-    .get(messageId, auth.userId) as
-    | { id: string; group_id: string; role: string; status: string | null }
-    | undefined;
+  const db = await getDb();
+  const row = (await db
+    .select({ message: messages })
+    .from(messages)
+    .innerJoin(groupMembers, eq(groupMembers.groupId, messages.groupId))
+    .where(and(eq(messages.id, messageId), eq(groupMembers.userId, auth.userId))))[0] ?? null;
   if (!row) return notFound("message not found");
-  if (row.role !== "user") return badRequest("message is not a user message");
-  if (row.status === "answered") return conflict("message already answered");
+  if (row.message.role !== "user") return badRequest("message is not a user message");
+  if (row.message.status === "answered") return conflict("message already answered");
 
   const now = Date.now();
   const assistantId = crypto.randomUUID();
-  const assistant = sqlite
-    .prepare(
-      `INSERT INTO messages (id, group_id, role, content, reply_to_id, created_at)
-       VALUES (?, ?, 'assistant', ?, ?, ?)`,
-    )
-    .run(assistantId, row.group_id, content, row.id, now);
-  if (assistant.changes === 0) return badRequest("could not post reply");
+  const inserted = await db
+    .insert(messages)
+    .values({
+      id: assistantId,
+      groupId: row.message.groupId,
+      role: "assistant",
+      content,
+      replyToId: row.message.id,
+      createdAt: now,
+    })
+    .returning();
+  if (inserted.length === 0) return badRequest("could not post reply");
 
-  sqlite
-    .prepare("UPDATE messages SET status = 'answered', lease_until = NULL WHERE id = ?")
-    .run(row.id);
+  await db
+    .update(messages)
+    .set({ status: "answered", leaseUntil: null })
+    .where(eq(messages.id, row.message.id));
 
   const published = {
     id: assistantId,
-    groupId: row.group_id,
+    groupId: row.message.groupId,
     role: "assistant",
     content,
     authorId: null,
-    replyToId: row.id,
+    replyToId: row.message.id,
     createdAt: now,
   };
-  publish(row.group_id, "message", published);
+  publish(row.message.groupId, "message", published);
 
-  return json(
-    {
-      message: published,
-    },
-    { status: 201 },
-  );
+  return json({ message: published }, { status: 201 });
 }

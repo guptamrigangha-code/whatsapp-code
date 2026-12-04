@@ -8,7 +8,7 @@ import { eq } from "drizzle-orm";
 export async function GET(req: Request) {
   const auth = await requireAuth(req);
   if (!auth) return unauthorized();
-  const user = getDb().select().from(users).where(eq(users.id, auth.userId)).get();
+  const user = (await (await getDb()).select().from(users).where(eq(users.id, auth.userId)))[0];
   if (!user) return unauthorized();
   return json({ user: publicUser(user) });
 }

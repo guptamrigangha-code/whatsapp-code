@@ -20,17 +20,16 @@ export function apiKeyPrefix(key: string): string {
 }
 
 async function authByApiKey(token: string): Promise<Auth | null> {
-  const row = getDb()
+  const db = await getDb();
+  const row = (await db
     .select()
     .from(apiKeys)
-    .where(and(eq(apiKeys.keyHash, sha256(token)), isNull(apiKeys.revokedAt)))
-    .get();
+    .where(and(eq(apiKeys.keyHash, sha256(token)), isNull(apiKeys.revokedAt))))[0] ?? null;
   if (!row) return null;
-  getDb()
+  await db
     .update(apiKeys)
     .set({ lastUsedAt: Date.now() })
-    .where(eq(apiKeys.id, row.id))
-    .run();
+    .where(eq(apiKeys.id, row.id));
   return { userId: row.userId, via: "apikey", keyId: row.id };
 }
 
