@@ -79,6 +79,9 @@ func cmdRun(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// Groups whose auto-created session was already pushed to the server.
+	synced := map[string]bool{}
+
 	fmt.Printf("fc run: polling %s every %dms (Ctrl+C to stop)\n", cfg.AppURL, pollMs)
 	for ctx.Err() == nil {
 		claim, err := c.claim(cfg.APIKey)
@@ -103,13 +106,23 @@ func cmdRun(args []string) error {
 			if herr != nil {
 				answer = "fc error: " + herr.Error()
 			} else {
-				answer = chatCommand(h.(*OpenCode), claim, strings.TrimSpace(claim.Message.Content))
+				oc := h.(*OpenCode)
+				// apply the server-side binding before running the command
+				if claim.Group.SessionID != nil && *claim.Group.SessionID != "" {
+					oc.Bind(claim.Message.GroupID, *claim.Group.SessionID)
+				}
+				answer = chatCommand(c, cfg.APIKey, oc, claim, strings.TrimSpace(claim.Message.Content))
 			}
 		} else {
 			h, herr := getHarness(claim.Group.Mode)
 			if herr != nil {
 				answer = "fc error: " + herr.Error()
 			} else {
+				oc := h.(*OpenCode)
+				// apply the server-side binding before prompting
+				if claim.Group.SessionID != nil && *claim.Group.SessionID != "" {
+					oc.Bind(claim.Message.GroupID, *claim.Group.SessionID)
+				}
 				text, rerr := h.Reply(ctx, claim.Message.GroupID, claim.Message.Content)
 				if rerr != nil {
 					answer = "fc error: " + rerr.Error()
@@ -117,6 +130,16 @@ func cmdRun(args []string) error {
 					answer = "(empty reply from " + h.Name() + ")"
 				} else {
 					answer = text
+				}
+				// push auto-created sessions up so the UI can show them
+				if claim.Group.SessionID == nil || *claim.Group.SessionID == "" {
+					if sid := oc.SessionID(claim.Message.GroupID); sid != "" && !synced[claim.Message.GroupID+"\x00"+sid] {
+						if err := c.setGroupSession(cfg.APIKey, claim.Message.GroupID, sid); err != nil {
+							fmt.Fprintln(os.Stderr, "fc: could not sync session binding:", err)
+						} else {
+							synced[claim.Message.GroupID+"\x00"+sid] = true
+						}
+					}
 				}
 			}
 		}

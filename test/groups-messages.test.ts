@@ -5,6 +5,8 @@ import { POST as register } from "../app/api/auth/register/route.ts";
 import { GET as listGroups, POST as createGroup } from "../app/api/groups/route.ts";
 import { GET as getMessages, POST as postMessage } from "../app/api/groups/[id]/messages/route.ts";
 import { POST as createKey } from "../app/api/keys/route.ts";
+import { POST as setSession } from "../app/api/groups/[id]/session/route.ts";
+import { GET as claim } from "../app/api/runner/claim/route.ts";
 import { body, createApiKey, get, post, routeParams, uniqueEmail } from "./helpers.ts";
 
 async function newUserWithToken() {
@@ -101,4 +103,38 @@ test("unknown group is 404", async () => {
   const accessToken = await newUserWithToken();
   const params = routeParams({ id: "does-not-exist" });
   assert.equal((await getMessages(get("/api/groups/does-not-exist/messages", accessToken), params)).status, 404);
+});
+
+test("group session binding is stored, listed and carried in claims", async () => {
+  const reg = await register(post("/api/auth/register", { email: uniqueEmail(), password: "password123" }));
+  const { accessToken } = await body(reg);
+  const apiKey = await createApiKey(createKey, accessToken);
+  const { group } = await body(await createGroup(post("/api/groups", { name: "bound", mode: "agent" }, accessToken)));
+
+  // bind via api key
+  const bound = await body(
+    await setSession(post(`/api/groups/${group.id}/session`, { sessionId: "ses_test123" }, apiKey), routeParams({ id: group.id })),
+  );
+  assert.equal(bound.group.harnessSessionId, "ses_test123");
+
+  // listed in GET /api/groups
+  const listed = await body(await listGroups(get("/api/groups", accessToken)));
+  assert.equal(listed.groups.find((g: { id: string }) => g.id === group.id).harnessSessionId, "ses_test123");
+
+  // carried in the runner claim
+  await postMessage(post(`/api/groups/${group.id}/messages`, { content: "hello" }, apiKey), routeParams({ id: group.id }));
+  const claimed = await body(await claim(get("/api/runner/claim", apiKey)));
+  assert.equal(claimed.group.sessionId, "ses_test123");
+
+  // null clears it
+  await setSession(post(`/api/groups/${group.id}/session`, { sessionId: null }, accessToken), routeParams({ id: group.id }));
+  const cleared = await body(await listGroups(get("/api/groups", accessToken)));
+  assert.equal(cleared.groups.find((g: { id: string }) => g.id === group.id).harnessSessionId, null);
+
+  // non-members cannot bind
+  const outsider = await body(await register(post("/api/auth/register", { email: uniqueEmail(), password: "password123" })));
+  assert.equal(
+    (await setSession(post(`/api/groups/${group.id}/session`, { sessionId: "ses_evil" }, outsider.accessToken), routeParams({ id: group.id }))).status,
+    404,
+  );
 });

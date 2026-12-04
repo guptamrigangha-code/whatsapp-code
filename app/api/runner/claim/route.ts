@@ -56,8 +56,8 @@ export async function GET(req: Request) {
   if (claimed.changes === 0) return json({ message: null, group: null });
 
   const groupRow = sqlite
-    .prepare("SELECT id, name, mode FROM groups WHERE id = ?")
-    .get(row.group_id) as { id: string; name: string; mode: string };
+    .prepare("SELECT id, name, mode, harness_session_id FROM groups WHERE id = ?")
+    .get(row.group_id) as { id: string; name: string; mode: string; harness_session_id: string | null };
 
   return json({
     message: {
@@ -67,6 +67,11 @@ export async function GET(req: Request) {
       content: row.content,
       createdAt: row.created_at,
     },
-    group: groupRow,
+    group: {
+      id: groupRow.id,
+      name: groupRow.name,
+      mode: groupRow.mode,
+      sessionId: groupRow.harness_session_id,
+    },
   });
 }

@@ -20,6 +20,7 @@ export async function GET(req: Request) {
       name: r.group.name,
       mode: r.group.mode,
       ownerId: r.group.ownerId,
+      harnessSessionId: r.group.harnessSessionId,
       role: r.role,
       createdAt: r.group.createdAt,
     })),
@@ -46,7 +47,7 @@ export async function POST(req: Request) {
     .insert(groupMembers)
     .values({ groupId: group.id, userId: auth.userId, role: "owner" });
   return json(
-    { group: { id: group.id, name: group.name, mode: group.mode, ownerId: group.ownerId, createdAt: group.createdAt } },
+    { group: { id: group.id, name: group.name, mode: group.mode, ownerId: group.ownerId, harnessSessionId: group.harnessSessionId, createdAt: group.createdAt } },
     { status: 201 },
   );
 }

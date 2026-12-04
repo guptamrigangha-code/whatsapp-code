@@ -8,6 +8,7 @@ type Group = {
   id: string;
   name: string;
   mode: "agent" | "llm";
+  harnessSessionId?: string | null;
   ownerId: string;
   createdAt: number;
 };
@@ -223,6 +224,11 @@ export default function ChatPage() {
               >
                 <span className="name">{g.name}</span>
                 <span className="mode">{g.mode}</span>
+                {g.harnessSessionId && (
+                  <span className="session-id" title={g.harnessSessionId}>
+                    {g.harnessSessionId.slice(0, 14)}…
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -281,6 +287,11 @@ export default function ChatPage() {
                 {current ? current.name : "Select a chat"}
               </span>
               {current && <span className="mode-chip">{current.mode}</span>}
+              {current?.harnessSessionId && (
+                <span className="session-id" title={current.harnessSessionId}>
+                  {current.harnessSessionId.slice(0, 18)}…
+                </span>
+              )}
             </div>
           </div>
           <div className="msgs" role="log" aria-label="Messages">

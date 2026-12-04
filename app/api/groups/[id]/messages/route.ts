@@ -29,7 +29,7 @@ export async function GET(req: Request, { params }: Params) {
     .where(eq(messages.groupId, id))
     .orderBy(asc(messages.createdAt))
     .all();
-  return json({ group: { id: group.id, name: group.name, mode: group.mode }, messages: rows.map(publicMessage) });
+  return json({ group: { id: group.id, name: group.name, mode: group.mode, harnessSessionId: group.harnessSessionId }, messages: rows.map(publicMessage) });
 }
 
 export async function POST(req: Request, { params }: Params) {

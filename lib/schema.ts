@@ -73,6 +73,8 @@ export const groups = sqliteTable("groups", {
     .references(() => users.id, { onDelete: "cascade" }),
   // "agent" (opencode) or "llm" (ollama)
   mode: text("mode").notNull().default("agent"),
+  // harness session this group is bound to, e.g. an opencode session id
+  harnessSessionId: text("harness_session_id"),
   createdAt: integer("created_at")
     .notNull()
     .$defaultFn(() => Date.now()),

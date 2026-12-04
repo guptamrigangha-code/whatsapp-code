@@ -186,9 +186,10 @@ type Claim struct {
 		CreatedAt int64  `json:"createdAt"`
 	} `json:"message"`
 	Group struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
-		Mode string `json:"mode"`
+		ID        string  `json:"id"`
+		Name      string  `json:"name"`
+		Mode      string  `json:"mode"`
+		SessionID *string `json:"sessionId"`
 	} `json:"group"`
 }
 
@@ -217,6 +218,23 @@ func (c *Client) reply(apiKey, messageID, content string) error {
 		"messageId": messageID,
 		"content":   content,
 	}, map[string]string{
+		"Authorization": "Bearer " + apiKey,
+	})
+	if err != nil {
+		return err
+	}
+	res.Body.Close()
+	return nil
+}
+
+// setGroupSession binds (or, with "", clears) a group's harness session on
+// the server. The server is the source of truth for bindings.
+func (c *Client) setGroupSession(apiKey, groupID, sessionID string) error {
+	body := map[string]any{"sessionId": nil}
+	if sessionID != "" {
+		body["sessionId"] = sessionID
+	}
+	res, err := c.do("POST", "/api/groups/"+groupID+"/session", body, map[string]string{
 		"Authorization": "Bearer " + apiKey,
 	})
 	if err != nil {

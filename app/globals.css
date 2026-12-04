@@ -886,3 +886,10 @@ select:focus {
     -webkit-backdrop-filter: none;
   }
 }
+
+.session-id {
+  font-size: 0.6875rem;
+  letter-spacing: 0.01em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}

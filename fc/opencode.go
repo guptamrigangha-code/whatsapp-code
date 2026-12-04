@@ -47,7 +47,7 @@ var passwordRe = regexp.MustCompile(`^server password (\S+)`)
 
 func NewOpenCode(binPath, dir string) *OpenCode {
 	sseCtx, cancel := context.WithCancel(context.Background())
-	o := &OpenCode{
+	return &OpenCode{
 		binPath:   binPath,
 		dir:       dir,
 		sseCtx:    sseCtx,
@@ -58,8 +58,6 @@ func NewOpenCode(binPath, dir string) *OpenCode {
 		waiters:   map[string]chan string{},
 		client:    &http.Client{Timeout: 30 * time.Second},
 	}
-	o.loadBindings()
-	return o
 }
 
 func (o *OpenCode) Name() string { return "opencode" }
@@ -254,70 +252,28 @@ func (o *OpenCode) BoundSession(groupID string) (string, bool) {
 	return id, true
 }
 
-// Bind points a group at an existing opencode session and persists it.
+// Bind points a group at an existing opencode session. The server is the
+// source of truth; the caller syncs the binding up.
 func (o *OpenCode) Bind(groupID, sessionID string) {
 	o.mu.Lock()
 	o.sessions[groupID] = sessionID
 	o.bound[groupID] = true
 	o.mu.Unlock()
-	o.saveBindings()
 }
 
-// Unbind forgets the explicit binding; the next prompt creates a fresh session.
+// Unbind forgets the binding; the next prompt creates a fresh session.
 func (o *OpenCode) Unbind(groupID string) {
 	o.mu.Lock()
 	delete(o.sessions, groupID)
 	delete(o.bound, groupID)
 	o.mu.Unlock()
-	o.saveBindings()
 }
 
-func (o *OpenCode) bindingsPath() (string, error) {
-	base, err := os.UserConfigDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(base, "fc", "sessions.json"), nil
-}
-
-func (o *OpenCode) loadBindings() {
-	path, err := o.bindingsPath()
-	if err != nil {
-		return
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return
-	}
-	var stored map[string]string
-	if json.Unmarshal(data, &stored) != nil {
-		return
-	}
-	for group, session := range stored {
-		o.sessions[group] = session
-		o.bound[group] = true
-	}
-}
-
-func (o *OpenCode) saveBindings() {
-	path, err := o.bindingsPath()
-	if err != nil {
-		return
-	}
+// SessionID returns the session currently used for a group (bound or created).
+func (o *OpenCode) SessionID(groupID string) string {
 	o.mu.Lock()
-	stored := map[string]string{}
-	for group := range o.bound {
-		if id, ok := o.sessions[group]; ok {
-			stored[group] = id
-		}
-	}
-	o.mu.Unlock()
-	data, err := json.MarshalIndent(stored, "", "  ")
-	if err != nil {
-		return
-	}
-	os.MkdirAll(filepath.Dir(path), 0o700)
-	os.WriteFile(path, data, 0o600)
+	defer o.mu.Unlock()
+	return o.sessions[groupID]
 }
 
 // Reply prompts the group's opencode session and waits for the execution end.

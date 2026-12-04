@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS groups (
   name TEXT NOT NULL,
   owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
   mode TEXT NOT NULL DEFAULT 'agent',
+  harness_session_id TEXT,
   created_at INTEGER NOT NULL
 );
 
@@ -95,4 +96,9 @@ CREATE INDEX IF NOT EXISTS messages_group_created_idx ON messages (group_id, cre
 
 function initTables(sqlite: Database.Database) {
   sqlite.exec(DDL);
+  // Migration for databases created before harness_session_id existed.
+  const columns = sqlite.pragma("table_info(groups)") as Array<{ name: string }>;
+  if (!columns.some((c) => c.name === "harness_session_id")) {
+    sqlite.exec("ALTER TABLE groups ADD COLUMN harness_session_id TEXT");
+  }
 }
