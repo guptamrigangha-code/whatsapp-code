@@ -1,5 +1,6 @@
 import { getSqlite } from "../../../../lib/db.ts";
 import { requireAuth } from "../../../../lib/api.ts";
+import { publish } from "../../../../lib/events.ts";
 import { badRequest, conflict, json, notFound, readJson, unauthorized } from "../../../../lib/http.ts";
 
 /**
@@ -45,17 +46,20 @@ export async function POST(req: Request) {
     .prepare("UPDATE messages SET status = 'answered', lease_until = NULL WHERE id = ?")
     .run(row.id);
 
+  const published = {
+    id: assistantId,
+    groupId: row.group_id,
+    role: "assistant",
+    content,
+    authorId: null,
+    replyToId: row.id,
+    createdAt: now,
+  };
+  publish(row.group_id, "message", published);
+
   return json(
     {
-      message: {
-        id: assistantId,
-        groupId: row.group_id,
-        role: "assistant",
-        content,
-        authorId: null,
-        replyToId: row.id,
-        createdAt: now,
-      },
+      message: published,
     },
     { status: 201 },
   );

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { api, logout } from "../../lib/client.ts";
+import { api, logout, streamGroupEvents } from "../../lib/client.ts";
 
 type Group = {
   id: string;
@@ -23,7 +23,11 @@ type Message = {
   status?: "pending" | "claimed" | "answered";
 };
 
-const POLL_MS = 2500;
+// SSE is the live channel; when the tab is idle (hidden or untouched) the
+// stream is closed and this slow poll keeps the thread vaguely fresh.
+const IDLE_POLL_MS = 15000;
+const IDLE_AFTER_MS = 90 * 1000;
+const SSE_RETRY_MS = 3000;
 const BOTTOM_THRESHOLD_PX = 48;
 
 let tmpSeq = 0;
@@ -76,11 +80,98 @@ export default function ChatPage() {
     loadGroups();
   }, [loadGroups]);
 
+  // last user interaction, drives the idle detection
+  const lastActivityRef = useRef(Date.now());
+
+  useEffect(() => {
+    const bump = () => {
+      lastActivityRef.current = Date.now();
+    };
+    window.addEventListener("pointerdown", bump, { passive: true });
+    window.addEventListener("keydown", bump);
+    return () => {
+      window.removeEventListener("pointerdown", bump);
+      window.removeEventListener("keydown", bump);
+    };
+  }, []);
+
   useEffect(() => {
     if (!selected) return;
     loadMessages(selected);
-    const timer = setInterval(() => loadMessages(selected), POLL_MS);
-    return () => clearInterval(timer);
+
+    let disposed = false;
+    let stopSse: (() => void) | null = null;
+    let connecting = false;
+    let slowTimer: ReturnType<typeof setInterval> | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const startSse = async () => {
+      if (disposed || stopSse || connecting) return;
+      connecting = true;
+      const stop = await streamGroupEvents(
+        selected,
+        (evt) => {
+          if (evt.event === "message") loadMessages(selected);
+        },
+        () => {
+          // stream ended (server max-age, network, idle stop)
+          stopSse = null;
+          if (disposed || slowTimer) return; // idle poll owns the thread now
+          retryTimer = setTimeout(() => {
+            retryTimer = null;
+            startSse();
+          }, SSE_RETRY_MS);
+        },
+      );
+      connecting = false;
+      if (disposed) {
+        stop();
+        return;
+      }
+      stopSse = stop;
+    };
+
+    const closeSse = () => {
+      stopSse?.();
+      stopSse = null;
+      if (retryTimer) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+    };
+
+    const startSlow = () => {
+      if (!slowTimer) slowTimer = setInterval(() => loadMessages(selected), IDLE_POLL_MS);
+    };
+    const stopSlow = () => {
+      if (slowTimer) {
+        clearInterval(slowTimer);
+        slowTimer = null;
+      }
+    };
+
+    startSse();
+
+    // idle watchdog: close SSE when idle, reopen on activity
+    const idleCheck = setInterval(() => {
+      const hidden = document.hidden;
+      const inactive = Date.now() - lastActivityRef.current > IDLE_AFTER_MS;
+      if ((hidden || inactive) && stopSse) {
+        closeSse();
+        startSlow();
+      } else if (!hidden && !inactive && !stopSse) {
+        stopSlow();
+        startSse();
+      }
+    }, 5000);
+
+    return () => {
+      disposed = true;
+      clearInterval(idleCheck);
+      closeSse();
+      stopSlow();
+      if (retryTimer) clearTimeout(retryTimer);
+    };
   }, [selected, loadMessages]);
 
   useEffect(() => {

@@ -76,3 +76,60 @@ export async function logout() {
   clearAccessToken();
   window.location.href = "/login";
 }
+
+/**
+ * Stream a group's SSE events via fetch (not EventSource) so the usual
+ * Authorization header works. Returns a stop function. onClose fires when
+ * the stream ends or errors — the caller decides whether to reconnect.
+ */
+export async function streamGroupEvents(
+  groupId: string,
+  onEvent: (event: { event: string; data: unknown }) => void,
+  onClose?: () => void,
+): Promise<() => void> {
+  if (!accessToken) {
+    const token = await silentRefresh();
+    if (token) accessToken = token;
+  }
+
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+
+  (async () => {
+    try {
+      const res = await fetch(`/api/groups/${groupId}/events`, {
+        headers: accessToken ? { authorization: `Bearer ${accessToken}` } : {},
+        signal: controller.signal,
+      });
+      if (!res.ok || !res.body) throw new Error(`sse status ${res.status}`);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        let idx;
+        while ((idx = buf.indexOf("\n\n")) >= 0) {
+          const block = buf.slice(0, idx);
+          buf = buf.slice(idx + 2);
+          const eventLine = block.split("\n").find((l) => l.startsWith("event: "));
+          const dataLine = block.split("\n").find((l) => l.startsWith("data: "));
+          if (!dataLine) continue; // heartbeat or comment
+          let data: unknown = null;
+          try {
+            data = JSON.parse(dataLine.slice(6));
+          } catch {
+            continue;
+          }
+          onEvent({ event: eventLine ? eventLine.slice(7).trim() : "message", data });
+        }
+      }
+    } catch {
+      // aborted or network error — either way the stream is over
+    }
+    onClose?.();
+  })();
+
+  return stop;
+}

@@ -3,6 +3,7 @@ import { getDb } from "../../../../../lib/db.ts";
 import { groupMembers, groups, messages } from "../../../../../lib/schema.ts";
 import { requireAuth } from "../../../../../lib/api.ts";
 import { publicMessage } from "../../../../../lib/messages.ts";
+import { publish } from "../../../../../lib/events.ts";
 import { badRequest, json, notFound, readJson, unauthorized } from "../../../../../lib/http.ts";
 
 type Params = { params: Promise<{ id: string }> };
@@ -48,5 +49,6 @@ export async function POST(req: Request, { params }: Params) {
     .returning()
     .get();
   if (!message) return badRequest("could not post message");
+  publish(id, "message", publicMessage(message));
   return json({ message: publicMessage(message) }, { status: 201 });
 }
