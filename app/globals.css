@@ -10,7 +10,7 @@
 
   --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
 
-  --bg: #0c0d10;
+  --bg: #050505;
   --bg-elev: #131418;
   --chrome: #131418;
   --chrome-edge: #2a2d34;
@@ -71,14 +71,7 @@ body {
   font-size: 0.875rem;
   line-height: 1.55;
   letter-spacing: 0;
-  /* layered terminal background: base, faint dot grid, corner glows */
   background-color: var(--bg);
-  background-image:
-    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(63, 185, 80, 0.05), transparent 70%),
-    radial-gradient(ellipse 60% 40% at 90% 110%, rgba(88, 166, 255, 0.04), transparent 70%),
-    radial-gradient(rgba(200, 205, 214, 0.045) 1px, transparent 1px);
-  background-size: auto, auto, 24px 24px;
-  background-attachment: fixed;
   color: var(--text);
   -webkit-font-smoothing: antialiased;
 }
@@ -1224,7 +1217,7 @@ select:focus {
 }
 
 /* ------------------------------------------------------------------
-   Background fx: drifting ghost terminal output
+   Background fx: Vercel-style grid, beam and edge fade
    ------------------------------------------------------------------ */
 
 .bgfx {
@@ -1232,43 +1225,55 @@ select:focus {
   inset: 0;
   pointer-events: none;
   z-index: 0;
-  display: flex;
-  justify-content: space-between;
-  overflow: hidden;
 }
 
-.bgfx-col {
-  display: flex;
-  flex-direction: column;
-  gap: 1.1rem;
-  padding: 1rem 0;
-  animation: bgfx-drift 48s linear infinite;
-  will-change: transform;
+/* hairline square grid */
+.bgfx-grid {
+  position: absolute;
+  inset: -10%;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 64px 64px;
+  /* slow drift so the grid feels alive, not wallpaper */
+  animation: bgfx-grid-drift 60s linear infinite;
 }
 
-.bgfx-col:nth-child(1) { margin-left: 4vw; }
-.bgfx-col:nth-child(2) { margin: 18vh 8vw 0; }
-.bgfx-col:nth-child(3) { margin-right: 4vw; }
-
-.bgfx-line {
-  font-size: 0.75rem;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-  opacity: 0.16;
+/* soft light beam from the top center, like Vercel's hero light */
+.bgfx-beam {
+  position: absolute;
+  top: -20%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 80vw;
+  height: 70vh;
+  background: radial-gradient(
+    ellipse 50% 50% at 50% 0%,
+    rgba(255, 255, 255, 0.07),
+    rgba(255, 255, 255, 0.02) 40%,
+    transparent 70%
+  );
 }
 
-.bgfx-line.cmd { color: #c9ccd4; }
-.bgfx-line.ok { color: #3fb950; }
-.bgfx-line.out { color: #58a6ff; }
-.bgfx-line .bgfx-p { color: #d29922; }
+/* vignette: grid fades to pure black at the edges */
+.bgfx-fade {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 90% 70% at 50% 30%,
+    transparent 0%,
+    rgba(5, 5, 5, 0.6) 60%,
+    #050505 100%
+  );
+}
 
-@keyframes bgfx-drift {
-  from { transform: translateY(0); }
-  to { transform: translateY(-50%); }
+@keyframes bgfx-grid-drift {
+  from { background-position: 0 0, 0 0; }
+  to { background-position: 64px 64px, 64px 64px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bgfx-col { animation: none; }
+  .bgfx-grid { animation: none; }
 }
 
 /* ------------------------------------------------------------------
