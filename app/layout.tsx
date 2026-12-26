@@ -3,8 +3,9 @@ import "./globals.css";
 import { BackgroundFx } from "./bgfx";
 
 export const metadata: Metadata = {
-  title: "Farchat",
-  description: "Chat with your agent from far — OpenCode/Ollama",
+  title: "Farchat — your local agent, one message away",
+  description:
+    "Farchat connects a browser group chat to OpenCode running on your laptop. Send a prompt from anywhere; fc runs it locally and posts the reply.",
 };
 
 export const viewport: Viewport = {
